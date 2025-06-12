@@ -1,5 +1,16 @@
 //
 // Created by Joshua Himmens on 2025-06-12.
 //
+#ifdef DRIVE_TRAIN
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_log.h"
 
+const char *TAG = "main";
+
+void app_main(void) {
+    ESP_LOGI(TAG, "Hello World");
+}
+
+#endif

@@ -1,4 +1,18 @@
 //
 // Created by Joshua Himmens on 2025-06-12.
 //
+#ifdef COMPLETE_ROBOT
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_log.h"
+#include "blinky.h"
+
+// const char *TAG = "main";
+
+void app_main(void) {
+    ESP_LOGI("main", "Hello World");
+    init_blinky_task(2);
+}
+
+#endif
