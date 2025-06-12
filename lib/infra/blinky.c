@@ -35,7 +35,7 @@ void init_blinky_task(const uint8_t pin_number) {
     xTaskCreatePinnedToCore(
         blinky_task,
         "blinky_task",
-        configMINIMAL_STACK_SIZE * 2,
+        configMINIMAL_STACK_SIZE * 2, // increased stack size for blinky task, caused overflow with min
         &pin_storage,
         tskIDLE_PRIORITY + 1,
         NULL,
