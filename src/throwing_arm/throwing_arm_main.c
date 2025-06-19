@@ -9,7 +9,8 @@
 
 const char *TAG = "main";
 
-void app_main(void) {
+// cppcheck-suppress unusedFunction
+void app_main(void) { 
     ESP_LOGI(TAG, "Hello World");
 }
 

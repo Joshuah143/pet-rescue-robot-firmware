@@ -10,7 +10,8 @@
 
 // const char *TAG = "main";
 
-void app_main(void) {
+// cppcheck-suppress unusedFunction
+void app_main(void) { 
     ESP_LOGI("main", "Hello World");
     init_blinky_task(2);
 }
