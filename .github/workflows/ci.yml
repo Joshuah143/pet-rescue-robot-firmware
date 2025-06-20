@@ -25,3 +25,6 @@ jobs:
     
     - name: Run PlatformIO Check
       run: pio check
+    
+    - name: Check Code Formatting
+      run: pio run -t format

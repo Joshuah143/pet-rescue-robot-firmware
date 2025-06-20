@@ -1,0 +1,28 @@
+# .clang-format
+BasedOnStyle: LLVM
+
+# Indentation
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+
+# Wrap & braces
+BreakBeforeBraces: Attach    # put opening brace on same line
+BraceWrapping:
+  AfterStruct: false         # ensure struct brace attaches
+  AfterClass: false
+  AfterFunction: false
+  AfterNamespace: false
+
+# Struct-member formatting
+AlignConsecutiveDeclarations: false
+AlignAfterOpenBracket: DontAlign
+
+# Other sensible defaults
+ColumnLimit: 100
+SortIncludes: true
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+SpaceAfterCStyleCast: false
