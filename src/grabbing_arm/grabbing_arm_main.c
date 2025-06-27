@@ -3,14 +3,14 @@
 //
 #ifdef GRABBING_ARM
 
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "esp_log.h"
 
 const char *TAG = "main";
 
 // cppcheck-suppress unusedFunction
-void app_main(void) { 
+void app_main(void) {
     ESP_LOGI(TAG, "Hello World");
 }
 

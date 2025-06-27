@@ -5,8 +5,9 @@
 #ifndef BLINKY_H
 #define BLINKY_H
 
+#include "driver/gpio.h"
 #include <stdint.h>
 
-void init_blinky_task(uint8_t pin_number);
+void init_blinky_task(gpio_num_t pin_number);
 
-#endif //BLINKY_H
+#endif // BLINKY_H
