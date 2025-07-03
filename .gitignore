@@ -2,3 +2,4 @@
 .idea
 .vscode
 .claude
+compile_commands.json
