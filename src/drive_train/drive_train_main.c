@@ -59,12 +59,12 @@ void control_params_task(void *pvParameters) {
             if (drive_motors.initialized && motor_enable) {
                 set_motor_control(&drive_motors, drive_magnitude, direction);
             }
-            vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
 #else
             // In PID mode, direction comes from PID controller, not web interface
             ESP_LOGI(TAG, "PID mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f", 
                      drive_pid.Kp, drive_pid.Ki, drive_magnitude);
 #endif
+            vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }  
     }
 }
