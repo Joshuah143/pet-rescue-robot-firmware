@@ -123,6 +123,28 @@ const char web_interface_html[] = R"=====(
             max-height: 400px;
             overflow-y: auto;
         }
+        .keyboard-controls {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e9ecef;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .key-indicator {
+            display: inline-block;
+            margin: 5px;
+            padding: 10px 15px;
+            background: #6c757d;
+            color: white;
+            border-radius: 4px;
+            font-family: monospace;
+            min-width: 60px;
+            transition: all 0.1s;
+        }
+        .key-indicator.active {
+            background: #007bff;
+            transform: scale(1.1);
+        }
     </style>
 </head>
 <body>
@@ -174,6 +196,19 @@ const char web_interface_html[] = R"=====(
         
         <div style="margin-top:20px;">
             <button onclick="getParams()">Get Current Values</button>
+        </div>
+        
+        <div class="keyboard-controls">
+            <p><strong>Keyboard Controls (Manual Mode):</strong></p>
+            <div>
+                <span id="key-up" class="key-indicator">↑</span>
+            </div>
+            <div>
+                <span id="key-left" class="key-indicator">←</span>
+                <span id="key-down" class="key-indicator">↓</span>
+                <span id="key-right" class="key-indicator">→</span>
+            </div>
+            <p style="margin-top:10px;font-size:14px;">Use arrow keys to control the robot</p>
         </div>
     </div>
     
@@ -254,6 +289,69 @@ const char web_interface_html[] = R"=====(
             const value = parseFloat(document.getElementById(param).value);
             document.getElementById(param + '-value').textContent = value.toFixed(3);
         }
+        
+        // Arrow key control for manual mode
+        let keysPressed = {};
+        
+        function handleKeyControls() {
+            let newMagnitude = 0;
+            let newDirection = 0;
+            
+            // Check which keys are pressed
+            if (keysPressed['ArrowUp']) {
+                newMagnitude = 0.5;
+            } else if (keysPressed['ArrowDown']) {
+                newMagnitude = -0.5;
+            }
+            
+            if (keysPressed['ArrowLeft']) {
+                newDirection = -1.0;
+            } else if (keysPressed['ArrowRight']) {
+                newDirection = 1.0;
+            }
+            
+            // Always update sliders to ensure they return to 0 when keys are released
+            const magnitudeSlider = document.getElementById('magnitude');
+            const directionSlider = document.getElementById('direction');
+            
+            magnitudeSlider.value = newMagnitude;
+            updateValue('magnitude');
+            
+            directionSlider.value = newDirection;
+            updateValue('direction');
+            
+            // Always send update to ensure values go to 0 when keys are released
+            setParams();
+        }
+        
+        // Update key indicators
+        function updateKeyIndicators() {
+            document.getElementById('key-up').classList.toggle('active', keysPressed['ArrowUp'] || false);
+            document.getElementById('key-down').classList.toggle('active', keysPressed['ArrowDown'] || false);
+            document.getElementById('key-left').classList.toggle('active', keysPressed['ArrowLeft'] || false);
+            document.getElementById('key-right').classList.toggle('active', keysPressed['ArrowRight'] || false);
+        }
+        
+        // Add keyboard event listeners
+        document.addEventListener('keydown', (event) => {
+            if (event.key.startsWith('Arrow')) {
+                event.preventDefault(); // Prevent page scrolling
+                if (!keysPressed[event.key]) {
+                    keysPressed[event.key] = true;
+                    handleKeyControls();
+                    updateKeyIndicators();
+                }
+            }
+        });
+        
+        document.addEventListener('keyup', (event) => {
+            if (event.key.startsWith('Arrow')) {
+                event.preventDefault();
+                delete keysPressed[event.key];
+                handleKeyControls();
+                updateKeyIndicators();
+            }
+        });
         
         // Connect on page load
         connect();

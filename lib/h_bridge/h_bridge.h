@@ -53,16 +53,23 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
 
 
 /**
- * @brief Set motor control parameters
+ * @brief Set motor control parameters with differential steering
  *
- * This function sets the speed and direction of the motor.
+ * This function controls the robot's motion using differential steering.
+ * The algorithm: Left motor = speed + (direction * 0.5), Right motor = speed - (direction * 0.5)
  *
  * @param handle Pointer to the H-bridge handle
- * @param speed Speed value (-1, 1), where 0 is stopped, negative values reverse, and positive
- * values move forward
- * @param direction Differential speed, 0, is both motors at same speed, higher values turn more,
- * negative is to the right, positive is the left
+ * @param speed Forward/backward speed (-1.0 to 1.0)
+ *              - Positive values: forward motion
+ *              - Negative values: backward motion
+ *              - 0: stopped
+ * @param direction Turn direction (-2.0 to 2.0)
+ *              - Negative values: turn left
+ *              - Positive values: turn right
+ *              - 0: straight
  * @return esp_err_t ESP_OK on success, error code on failure
+ * 
+ * @note If your robot turns the wrong way, check the motor mapping in the implementation
  */
 esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direction);
 
