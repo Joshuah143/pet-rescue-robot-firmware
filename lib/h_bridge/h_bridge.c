@@ -69,15 +69,15 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
 }
 
 /**
- * @brief Set motor control parameters
+ * @brief Set motor control parameters with differential steering
  *
- * This function sets the speed and direction of the motor.
+ * This function sets the speed and direction of the robot using differential steering.
  *
  * @param handle Pointer to the H-bridge handle
- * @param speed Speed value (-128 to 127), where 0 is stopped, negative values reverse, and positive
- * values move forward
- * @param direction Differential speed, 0, is both motors at same speed, higher values turn more,
- * negative is to the right, positive is the left
+ * @param speed Speed value (-1.0 to 1.0), where 0 is stopped, negative values reverse, 
+ *              and positive values move forward
+ * @param direction Turn direction (-2.0 to 2.0), where negative values turn left,
+ *                  positive values turn right, and 0 goes straight
  * @return esp_err_t ESP_OK on success, error code on failure
  */
 esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direction) {
@@ -85,32 +85,37 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
         return ESP_ERR_INVALID_STATE;
     }
 
-    // apply differential speed, the real duty cycle only starts after the rise time in a cycle, so
-    // we must compensate
-    float magnitude = speed; // Speed is already 0.0 - 1.0 range
-    float left_direction = magnitude;
-    float right_direction = magnitude;
+    // Standard differential steering algorithm
+    // Left motor = speed + direction
+    // Right motor = speed - direction
+    // This assumes motors are mounted in the same orientation
+    
+    float left_motor_speed = speed + (direction * 0.5f);  // Scale direction effect
+    float right_motor_speed = speed - (direction * 0.5f);
+    
+    // Clamp values to valid range [-1.0, 1.0]
+    left_motor_speed = fmaxf(-1.0f, fminf(1.0f, left_motor_speed));
+    right_motor_speed = fmaxf(-1.0f, fminf(1.0f, right_motor_speed));
+    
+    // If motors are on opposite sides of the robot (facing opposite directions),
+    // uncomment the following line to invert one motor:
+    // right_motor_speed = -right_motor_speed;
+    
+    ESP_LOGD(TAG, "Motor control - Speed: %.2f, Direction: %.2f -> Left: %.2f, Right: %.2f", 
+             speed, direction, left_motor_speed, right_motor_speed);
 
-    if (direction < 0.0f) {
-        // Turn right
-        left_direction -= direction; // Reduce right motor speed
-    } else if (direction > 0.0f) {
-        // Turn left
-        right_direction -= direction; // Reduce left motor speed
-    }
-
-    // compensate for rise time
+    // Compensate for rise time
     if (handle->config.pwm_rise_time > 0.0f) {
         float rise_compensation = handle->config.pwm_rise_time * handle->config.motor_pwm_freq;
-        if (left_direction > 0.0f) {
-            left_direction = fminf(1.0f, left_direction + rise_compensation);
-        } else {
-            left_direction = fmaxf(-1.0f, left_direction - rise_compensation);
+        if (left_motor_speed > 0.0f) {
+            left_motor_speed = fminf(1.0f, left_motor_speed + rise_compensation);
+        } else if (left_motor_speed < 0.0f) {
+            left_motor_speed = fmaxf(-1.0f, left_motor_speed - rise_compensation);
         }
-        if (right_direction > 0.0f) {
-            right_direction = fminf(1.0f, right_direction + rise_compensation);
-        } else {
-            right_direction = fmaxf(-1.0f, right_direction - rise_compensation);
+        if (right_motor_speed > 0.0f) {
+            right_motor_speed = fminf(1.0f, right_motor_speed + rise_compensation);
+        } else if (right_motor_speed < 0.0f) {
+            right_motor_speed = fmaxf(-1.0f, right_motor_speed - rise_compensation);
         }
     }
 
@@ -120,38 +125,52 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
         return ESP_ERR_TIMEOUT;
     }
 
-    // TODO: Do we need to set 0s before a new cycle to prevent bad things
-    if (left_direction > 0.0f) {
-        // Set left motor forward
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel,
-            (uint32_t)(left_direction * 1023));
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel, 0);
-    } else if (left_direction < 0.0f) {
-        // Set left motor reverse
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel, 0);
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel,
-            (uint32_t)(-left_direction * 1023));
+    // Motor mapping configuration
+    // By default: Motor A = Left, Motor B = Right
+    // If your robot turns the wrong way, swap these assignments:
+    #define LEFT_MOTOR_FWD  handle->config.motor_a_fwd_pwm_channel
+    #define LEFT_MOTOR_REV  handle->config.motor_a_rev_pwm_channel
+    #define RIGHT_MOTOR_FWD handle->config.motor_b_fwd_pwm_channel
+    #define RIGHT_MOTOR_REV handle->config.motor_b_rev_pwm_channel
+    
+    // Set left motor
+    if (left_motor_speed > 0.0f) {
+        // Left motor forward
+        ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_FWD,
+            (uint32_t)(left_motor_speed * 1023));
+        ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_REV, 0);
+    } else if (left_motor_speed < 0.0f) {
+        // Left motor reverse
+        ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_FWD, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_REV,
+            (uint32_t)(-left_motor_speed * 1023));
     } else {
         // Stop left motor
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel, 0);
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_FWD, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_REV, 0);
     }
 
-    if (right_direction > 0.0f) {
-        // Set right motor forward
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_b_fwd_pwm_channel,
-            (uint32_t)(right_direction * 1023));
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_b_rev_pwm_channel, 0);
-    } else if (right_direction < 0.0f) {
-        // Set right motor reverse
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_b_fwd_pwm_channel, 0);
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_b_rev_pwm_channel,
-            (uint32_t)(-right_direction * 1023));
+    // Set right motor
+    if (right_motor_speed > 0.0f) {
+        // Right motor forward
+        ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD,
+            (uint32_t)(right_motor_speed * 1023));
+        ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_REV, 0);
+    } else if (right_motor_speed < 0.0f) {
+        // Right motor reverse
+        ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_REV,
+            (uint32_t)(-right_motor_speed * 1023));
     } else {
         // Stop right motor
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_b_fwd_pwm_channel, 0);
-        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_b_rev_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_REV, 0);
     }
+    
+    #undef LEFT_MOTOR_FWD
+    #undef LEFT_MOTOR_REV
+    #undef RIGHT_MOTOR_FWD
+    #undef RIGHT_MOTOR_REV
 
     // Update both channels
     ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel);

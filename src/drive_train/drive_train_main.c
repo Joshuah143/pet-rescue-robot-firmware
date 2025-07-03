@@ -16,8 +16,8 @@
 #include "drive_system.h"
 
 #define BLINKY_PIN 2
-
-#define USE_MANUAL_DRIVE 0
+#define ENABLE_WIFI 1
+#define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
 
@@ -53,24 +53,19 @@ void control_params_task(void *pvParameters) {
 #if USE_MANUAL_DRIVE
             // In manual mode, use direction from web interface
             direction = params->direction;
-            ESP_LOGI(TAG, "Manual mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
-                     drive_pid.Kp, drive_pid.Ki, drive_magnitude, direction);
+            // ESP_LOGI(TAG, "Manual mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
+            //          drive_pid.Kp, drive_pid.Ki, drive_magnitude, direction);
+            // Manual control - directly set motor speed and direction from web
+            if (drive_motors.initialized && motor_enable) {
+                set_motor_control(&drive_motors, drive_magnitude, direction);
+            }
+            vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
 #else
             // In PID mode, direction comes from PID controller, not web interface
             ESP_LOGI(TAG, "PID mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f", 
                      drive_pid.Kp, drive_pid.Ki, drive_magnitude);
 #endif
-        }
-        
-#if USE_MANUAL_DRIVE
-        // Manual control - directly set motor speed and direction from web
-        if (drive_motors.initialized && motor_enable) {
-            set_motor_control(&drive_motors, drive_magnitude, direction);
-        }
-#endif
-        // In PID mode, motor control is handled by drive_system task
-        
-        vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
+        }  
     }
 }
 
@@ -120,6 +115,7 @@ void telemetry_task(void *pvParameters) {
 
 // cppcheck-suppress unusedFunction
 void app_main(void) {
+#if ENABLE_WIFI
     // Initialize WiFi in Access Point mode
     ESP_LOGI(TAG, "Initializing WiFi Access Point...");
     esp_err_t wifi_ret = wifi_init_softap();
@@ -133,6 +129,7 @@ void app_main(void) {
     if (ws_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to start WebSocket server: %s", esp_err_to_name(ws_ret));
     }
+#endif
 
     init_blinky_task(BLINKY_PIN);
 
@@ -166,7 +163,6 @@ void app_main(void) {
 #else
     ESP_LOGI(TAG, "Starting in PID CONTROL mode - automatic line following");
     
-    // Initialize PID controller for line following
     PID_Config pid_cfg = {
         .Kp = 1.0f,
         .Ki = 0.1f,
@@ -176,7 +172,6 @@ void app_main(void) {
     };
     pid_init(&drive_pid, &pid_cfg);
     
-    // Initialize drive system for line following
     esp_err_t drive_ret = drive_system_init(
         &drive_pid,
         get_line_position,
@@ -189,13 +184,12 @@ void app_main(void) {
     if (drive_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize drive system");
     }
-#endif
+#endif // USE_MANUAL_DRIVE
     
-    // Start control parameters update task (works for both modes)
+#if ENABLE_WIFI
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
-    
-    // Start telemetry broadcast task
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+#endif // ENABLE_WIFI
 }
 
-#endif
+#endif // DRIVE_TRAIN
