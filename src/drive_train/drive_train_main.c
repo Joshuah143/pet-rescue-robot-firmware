@@ -84,7 +84,7 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(data, "direction", direction);
         
         // Convert to string and broadcast
-        char *json_str = cJSON_Print(root);
+        char *json_str = cJSON_PrintUnformatted(root);
         if (json_str) {
             websocket_broadcast_telemetry(json_str);
             free(json_str);
