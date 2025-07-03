@@ -13,50 +13,66 @@
 #include "wifi_manager.h"
 #include "websocket_server.h"
 #include "cJSON.h"
+#include "pid.h"
+#include "drive_system.h"
 
 #define BLINKY_PIN 2
+#define ENABLE_WIFI 1
+#define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
 
 // Static control parameters
-static float kp = 1.0f;
-static float ki = 0.1f; 
-static float magnitude = 0.0f;
+static PID drive_pid;
+static float drive_magnitude = 0.0f;
 static float direction = 0.0f;
+static bool motor_enable = true;
 
 // Motor state for telemetry
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
-static float setpoint = 0.0f;
+
+#if !USE_MANUAL_DRIVE
+// Line sensor input function for PID mode
+float get_line_position(void) {
+    // TODO: Implement actual sensor reading
+    // Return value: -1.0 to 1.0 (-ve = left, +ve = right, 0 = centered)
+    return 0.0f;
+}
+#endif
 
 // Task to update control parameters from WebSocket
 void control_params_task(void *pvParameters) {
     while (1) {
         robot_control_params_t *params = websocket_get_control_params();
         if (params) {
-            kp = params->kp;
-            ki = params->ki;
-            magnitude = params->magnitude;
+            drive_pid.Kp = params->kp;
+            drive_pid.Ki = params->ki;
+            drive_magnitude = params->magnitude;
+            
+#if USE_MANUAL_DRIVE
+            // In manual mode, use direction from web interface
             direction = params->direction;
-            // ESP_LOGI(TAG, "Control params updated - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
-            //          kp, ki, magnitude, direction);
-        }
-        if (drive_motors.initialized) {
-            set_motor_control(&drive_motors, magnitude, direction);
-        } 
-        vTaskDelay(pdMS_TO_TICKS(100)); // Check every second
+            // ESP_LOGI(TAG, "Manual mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
+            //          drive_pid.Kp, drive_pid.Ki, drive_magnitude, direction);
+            // Manual control - directly set motor speed and direction from web
+            if (drive_motors.initialized && motor_enable) {
+                set_motor_control(&drive_motors, drive_magnitude, direction);
+            }
+#else
+            // In PID mode, direction comes from PID controller, not web interface
+            ESP_LOGI(TAG, "PID mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f", 
+                     drive_pid.Kp, drive_pid.Ki, drive_magnitude);
+#endif
+            vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
+        }  
     }
 }
 
 // Task to broadcast telemetry data
 void telemetry_task(void *pvParameters) {
     while (1) {
-        // Simulate motor speeds (in real application, read from encoders)
-        motor_left_speed = magnitude * 100.0f + ((float)(rand() % 10 - 5)) / 10.0f;
-        motor_right_speed = magnitude * 100.0f + ((float)(rand() % 10 - 5)) / 10.0f;
-        setpoint = magnitude * 100.0f;
-        
         // Create telemetry JSON
         cJSON *root = cJSON_CreateObject();
         cJSON_AddStringToObject(root, "type", "telemetry");
@@ -66,23 +82,24 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddItemToObject(root, "data", data);
         
         // Motor data
-        cJSON *motor_left = cJSON_CreateObject();
-        cJSON_AddNumberToObject(motor_left, "setpoint", setpoint);
-        cJSON_AddNumberToObject(motor_left, "actual", motor_left_speed);
-        cJSON_AddNumberToObject(motor_left, "error", setpoint - motor_left_speed);
-        cJSON_AddItemToObject(data, "motor_left", motor_left);
+        cJSON *telemetry = cJSON_CreateObject();
+        cJSON_AddNumberToObject(telemetry, "left_motor_actual", motor_left_speed);
+        cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
+        cJSON_AddItemToObject(root, "telemetry", telemetry);
         
-        cJSON *motor_right = cJSON_CreateObject();
-        cJSON_AddNumberToObject(motor_right, "setpoint", setpoint);
-        cJSON_AddNumberToObject(motor_right, "actual", motor_right_speed);
-        cJSON_AddNumberToObject(motor_right, "error", setpoint - motor_right_speed);
-        cJSON_AddItemToObject(data, "motor_right", motor_right);
-        
+
         // Control parameters
-        cJSON_AddNumberToObject(data, "kp", kp);
-        cJSON_AddNumberToObject(data, "ki", ki);
-        cJSON_AddNumberToObject(data, "magnitude", magnitude);
-        cJSON_AddNumberToObject(data, "direction", direction);
+        cJSON *config_options = cJSON_CreateObject();
+        cJSON_AddNumberToObject(config_options, "drive_kp", drive_pid.Kp);
+        cJSON_AddNumberToObject(config_options, "drive_ki", drive_pid.Ki);
+        cJSON_AddNumberToObject(config_options, "error", drive_pid.error);
+        cJSON_AddNumberToObject(config_options, "integral", drive_pid.integral);
+        cJSON_AddNumberToObject(config_options, "prev_input", drive_pid.prev_input);
+        cJSON_AddNumberToObject(config_options, "drive_magnitude", drive_magnitude);
+        cJSON_AddNumberToObject(config_options, "direction", direction);
+        cJSON_AddBoolToObject(config_options, "motor_enable", motor_enable);
+        cJSON_AddStringToObject(config_options, "mode", USE_MANUAL_DRIVE ? "manual" : "pid");
+        cJSON_AddItemToObject(root, "config_options", config_options);
         
         // Convert to string and broadcast
         char *json_str = cJSON_PrintUnformatted(root);
@@ -99,6 +116,7 @@ void telemetry_task(void *pvParameters) {
 
 // cppcheck-suppress unusedFunction
 void app_main(void) {
+#if ENABLE_WIFI
     // Initialize WiFi in Access Point mode
     ESP_LOGI(TAG, "Initializing WiFi Access Point...");
     esp_err_t wifi_ret = wifi_init_softap();
@@ -112,6 +130,7 @@ void app_main(void) {
     if (ws_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to start WebSocket server: %s", esp_err_to_name(ws_ret));
     }
+#endif
 
     init_blinky_task(BLINKY_PIN);
 
@@ -143,11 +162,39 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Drive train example running");
     
-    // Start control parameters update task
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+#if USE_MANUAL_DRIVE
+    ESP_LOGI(TAG, "Starting in MANUAL DRIVE mode - control via web interface");
+#else
+    ESP_LOGI(TAG, "Starting in PID CONTROL mode - automatic line following");
     
-    // Start telemetry broadcast task
+    PID_Config pid_cfg = {
+        .Kp = 1.0f,
+        .Ki = 0.1f,
+        .Kd = 0.0f,  // Will be forced to 0 in drive_system
+        .out_min = -2.0f,
+        .out_max = 2.0f
+    };
+    pid_init(&drive_pid, &pid_cfg);
+    
+    esp_err_t drive_ret = drive_system_init(
+        &drive_pid,
+        get_line_position,
+        &drive_motors,
+        &drive_magnitude,
+        &motor_enable,
+        20  // 20ms = 50Hz control loop
+    );
+    
+    if (drive_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize drive system");
+    }
+#endif // USE_MANUAL_DRIVE
+    
+#if ENABLE_WIFI
+    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+
+#endif // ENABLE_WIFI
 
     // Example line following IR usage
      const ir_sensor_t line_follow_1_ir = {
@@ -178,4 +225,4 @@ void app_main(void) {
     init_ir_task(&line_follow_2_ir);
 }
 
-#endif
+#endif // DRIVE_TRAIN
