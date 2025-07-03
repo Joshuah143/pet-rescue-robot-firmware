@@ -2,3 +2,6 @@
 .idea
 .vscode
 .claude
+compile_commands.json
+sdkconfig*.old
+.cache
