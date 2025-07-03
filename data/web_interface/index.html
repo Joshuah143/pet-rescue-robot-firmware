@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robot PID Control</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1, h2 {
+            color: #333;
+        }
+        .motor-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .telemetry {
+            font-family: monospace;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <h1>Robot PID Control Interface</h1>
+    
+    <div class="container">
+        <div id="status" class="status disconnected">Disconnected</div>
+    </div>
+    
+    <div class="container">
+        <h2>PID Parameters</h2>
+        <div class="motor-controls">
+            <div>
+                <h3>Left Motor</h3>
+                <div class="control-group">
+                    <label for="left-kp">Kp:</label>
+                    <input type="number" id="left-kp" step="0.1" value="1.0">
+                </div>
+                <div class="control-group">
+                    <label for="left-ki">Ki:</label>
+                    <input type="number" id="left-ki" step="0.01" value="0.1">
+                </div>
+            </div>
+            <div>
+                <h3>Right Motor</h3>
+                <div class="control-group">
+                    <label for="right-kp">Kp:</label>
+                    <input type="number" id="right-kp" step="0.1" value="1.0">
+                </div>
+                <div class="control-group">
+                    <label for="right-ki">Ki:</label>
+                    <input type="number" id="right-ki" step="0.01" value="0.1">
+                </div>
+            </div>
+        </div>
+        <div style="margin-top: 20px;">
+            <button onclick="getPID()">Get Current Values</button>
+            <button onclick="setPID('left')">Set Left Motor</button>
+            <button onclick="setPID('right')">Set Right Motor</button>
+            <button onclick="setPID('both')">Set Both Motors</button>
+        </div>
+    </div>
+    
+    <div class="container">
+        <h2>Telemetry</h2>
+        <div id="telemetry" class="telemetry">Waiting for data...</div>
+    </div>
+
+    <script>
+        let ws = null;
+        
+        function connect() {
+            const wsUrl = `ws://${window.location.host}/ws`;
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = () => {
+                console.log('Connected to WebSocket');
+                document.getElementById('status').textContent = 'Connected';
+                document.getElementById('status').className = 'status connected';
+                getPID();
+            };
+            
+            ws.onclose = () => {
+                console.log('WebSocket connection closed');
+                document.getElementById('status').textContent = 'Disconnected - Reconnecting...';
+                document.getElementById('status').className = 'status disconnected';
+                setTimeout(connect, 2000);
+            };
+            
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+            
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'pid_values') {
+                    document.getElementById('left-kp').value = data.left_motor.kp;
+                    document.getElementById('left-ki').value = data.left_motor.ki;
+                    document.getElementById('right-kp').value = data.right_motor.kp;
+                    document.getElementById('right-ki').value = data.right_motor.ki;
+                    console.log('PID values updated:', data);
+                } else if (data.type === 'pid_updated') {
+                    console.log('PID update acknowledged');
+                } else if (data.type === 'telemetry') {
+                    document.getElementById('telemetry').textContent = JSON.stringify(data, null, 2);
+                }
+            };
+        }
+        
+        function getPID() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'get_pid' }));
+            }
+        }
+        
+        function setPID(motor) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                let kp, ki;
+                
+                if (motor === 'left' || motor === 'both') {
+                    kp = parseFloat(document.getElementById('left-kp').value);
+                    ki = parseFloat(document.getElementById('left-ki').value);
+                } else {
+                    kp = parseFloat(document.getElementById('right-kp').value);
+                    ki = parseFloat(document.getElementById('right-ki').value);
+                }
+                
+                const message = {
+                    type: 'set_pid',
+                    motor: motor,
+                    params: {
+                        kp: kp,
+                        ki: ki
+                    }
+                };
+                
+                ws.send(JSON.stringify(message));
+                console.log('Sent PID update:', message);
+            }
+        }
+        
+        // Connect on page load
+        connect();
+    </script>
+</body>
+</html>
