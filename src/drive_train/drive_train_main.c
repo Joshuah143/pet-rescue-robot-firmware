@@ -39,8 +39,8 @@ void control_params_task(void *pvParameters) {
             ki = params->ki;
             magnitude = params->magnitude;
             direction = params->direction;
-            ESP_LOGI(TAG, "Control params updated - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
-                     kp, ki, magnitude, direction);
+            // ESP_LOGI(TAG, "Control params updated - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
+            //          kp, ki, magnitude, direction);
         }
         if (drive_motors.initialized) {
             set_motor_control(&drive_motors, magnitude, direction);
@@ -152,8 +152,8 @@ void app_main(void) {
     // Example line following IR usage
      const ir_sensor_t line_follow_1_ir = {
         .name         = "line_follow_1",            /* tag that appears in the log   */
-        .adc_unit     = ADC_UNIT_2,               /* because GPIO25 lives on ADC2  */
-        .analog_ch    = ADC2_CHANNEL_8,           /* GPIO25 -> CH8                 */
+        .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
+        .analog_ch    = ADC1_CHANNEL_0,           /* GPIO25 -> CH8                 */
         .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
         .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
         .sample_ms    = 100,                      /* print every 100 ms            */
@@ -164,8 +164,8 @@ void app_main(void) {
 
     const ir_sensor_t line_follow_2_ir = {
         .name         = "line_follow_2",            /* tag that appears in the log   */
-        .adc_unit     = ADC_UNIT_2,               /* because GPIO25 lives on ADC2  */
-        .analog_ch    = ADC2_CHANNEL_9,           /* GPIO25 -> CH8                 */
+        .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
+        .analog_ch    = ADC1_CHANNEL_3,           /* GPIO26 -> CH9                 */
         .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
         .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
         .sample_ms    = 100,                      /* print every 100 ms            */
