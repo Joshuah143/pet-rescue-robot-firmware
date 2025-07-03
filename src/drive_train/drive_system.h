@@ -1,0 +1,32 @@
+#ifndef DRIVE_SYSTEM_H
+#define DRIVE_SYSTEM_H
+
+#include "esp_err.h"
+#include "h_bridge.h"
+#include "pid.h"
+#include <stdbool.h>
+
+// Function pointer type for sensor input
+typedef float (*sensor_input_fn)(void);
+
+// Initialize the drive system for line following
+// Parameters:
+//   pid_controller - PID controller for direction control (Kd will be set to 0)
+//   get_line_position - Function to read line position (-ve = left, +ve = right, 0 = center)
+//   motors - Motor control handle
+//   magnitude - Pointer to global speed magnitude variable
+//   motor_enable - Pointer to global motor enable flag
+//   sample_period_ms - Sample period in milliseconds
+esp_err_t drive_system_init(
+    PID* pid_controller,
+    sensor_input_fn get_line_position,
+    h_bridge_handle_t* motors,
+    float* magnitude,
+    bool* motor_enable,
+    uint32_t sample_period_ms
+);
+
+// Example sensor function (implement your own based on hardware)
+float example_line_sensor_input(void);
+
+#endif // DRIVE_SYSTEM_H
