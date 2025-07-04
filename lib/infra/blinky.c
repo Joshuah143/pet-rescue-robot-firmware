@@ -11,8 +11,6 @@
 
 #define BLINKY_HOLD_TIME_MS 100
 
-static const char *TAG = "blinky_task";
-
 void _Noreturn blinky_task(void *param) {
     gpio_num_t pin = *(gpio_num_t *)param;
 

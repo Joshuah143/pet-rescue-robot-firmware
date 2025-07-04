@@ -22,9 +22,6 @@ float pid_compute(PID *pid, float setpoint, float input)
     pid->prev_input = input;
     float output    = pid->Kp * pid->error + pid->Ki * pid->integral - pid->Kd * pid->derivative;
     output          = CLAMP(output, pid->out_min, pid->out_max);
-
-    ESP_LOGI("pid", "INPUT: %f", input);
-
     return output;
 }
 

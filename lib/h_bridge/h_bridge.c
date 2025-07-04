@@ -30,7 +30,7 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
         .freq_hz = config->motor_pwm_freq,
         .clk_cfg = LEDC_AUTO_CLK};
     
-    esp_err_t timer_ret = ledc_timer_config(&ledc_timer);
+    ledc_timer_config(&ledc_timer);
 
     ledc_channel_config_t ledc_channel_a_fwd = {.gpio_num = config->motor_a_fwd_pwm_pin,
         .speed_mode = config->ledc_speed_mode,

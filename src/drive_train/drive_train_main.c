@@ -28,8 +28,6 @@ ir_sensor_t line_follow_1_ir = {
         .analog_ch    = ADC1_CHANNEL_0,           /* GPIO25 -> CH8                 */
         .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
         .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
-        .sample_ms    = 100,                      /* print every 100 ms            */
-        .core         = 1,                         /* run the task on core 1        */
         .v_black_mv = 2743,
         .v_white_mv = 304
     };
@@ -39,8 +37,6 @@ ir_sensor_t line_follow_2_ir = {
         .analog_ch    = ADC1_CHANNEL_3,           /* GPIO26 -> CH9                 */
         .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
         .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
-        .sample_ms    = 100,                      /* print every 100 ms            */
-        .core         = 1,                         /* run the task on core 1        */
         .v_black_mv = 2711,
         .v_white_mv = 264
     };
@@ -59,12 +55,15 @@ static float motor_right_speed = 0.0f;
 #if !USE_MANUAL_DRIVE
 // Line sensor input function for PID mode
 float get_line_position() {
-    // TODO: Implement actual sensor reading
-    // Return value: -1.0 to 1.0 (-ve = left, +ve = right, 0 = centered)
-
-    ESP_LOGI(TAG, "line position is being computed");
-    ESP_LOGI(TAG, "1: %u, 2: %u", line_follow_1_ir.curr_percentage, line_follow_2_ir.curr_percentage);
-    return (float)line_follow_1_ir.curr_percentage - (float)line_follow_2_ir.curr_percentage;
+    // Read both IR sensors
+    ir_sensor_read(&line_follow_1_ir);
+    ir_sensor_read(&line_follow_2_ir);
+    
+    // Calculate line position based on sensor difference
+    // Return value: -100 to 100 (-ve = left, +ve = right, 0 = centered)
+    // Normalize to -1.0 to 1.0 range
+    float diff = (float)line_follow_1_ir.curr_percentage - (float)line_follow_2_ir.curr_percentage;
+    return diff / 100.0f;
 }
 #endif
 
@@ -197,8 +196,8 @@ void app_main(void) {
         .Kp = 1.0f,
         .Ki = 0.1f,
         .Kd = 0.0f,  // Will be forced to 0 in drive_system
-        .out_min = -2.0f,
-        .out_max = 2.0f
+        .out_min = -0.25f,
+        .out_max = 0.25f // TODO: TUNE THESE!
     };
     pid_init(&drive_pid, &pid_cfg);
     
@@ -222,8 +221,9 @@ void app_main(void) {
 
 #endif // ENABLE_WIFI
 
-    init_ir_task(&line_follow_1_ir);
-    init_ir_task(&line_follow_2_ir);
+    // Initialize IR sensors
+    ir_sensor_init(&line_follow_1_ir);
+    ir_sensor_init(&line_follow_2_ir);
 }
 
 #endif // DRIVE_TRAIN

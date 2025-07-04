@@ -162,7 +162,7 @@ const char web_interface_html[] = R"=====(
                     Kp (Proportional Gain): 
                     <span id="kp-value" class="value-display">1.000</span>
                 </label>
-                <input type="range" id="kp" min="0" max="1" step="0.001" value="1.0" 
+                <input type="range" id="kp" min="-50" max="50" step="0.1" value="1.0" 
                        oninput="updateValue('kp')" onchange="setParams()">
             </div>
             
@@ -196,6 +196,8 @@ const char web_interface_html[] = R"=====(
         
         <div style="margin-top:20px;">
             <button onclick="getParams()">Get Current Values</button>
+            <button onclick="stopRobot()" style="background:#dc3545;">STOP</button>
+            <button onclick="showRangeConfig()">Configure Ranges</button>
         </div>
         
         <div class="keyboard-controls">
@@ -251,10 +253,10 @@ const char web_interface_html[] = R"=====(
                     document.getElementById('ki').value = data.ki;
                     document.getElementById('magnitude').value = data.magnitude;
                     document.getElementById('direction').value = data.direction || 0;
-                    document.getElementById('kp-value').textContent = data.kp.toFixed(3);
-                    document.getElementById('ki-value').textContent = data.ki.toFixed(3);
-                    document.getElementById('magnitude-value').textContent = data.magnitude.toFixed(3);
-                    document.getElementById('direction-value').textContent = (data.direction || 0).toFixed(3);
+                    updateValue('kp');
+                    updateValue('ki');
+                    updateValue('magnitude');
+                    updateValue('direction');
                     console.log('Params updated:', data);
                 } else if (data.type === 'params_updated') {
                     console.log('Params update acknowledged');
@@ -287,7 +289,74 @@ const char web_interface_html[] = R"=====(
         
         function updateValue(param) {
             const value = parseFloat(document.getElementById(param).value);
-            document.getElementById(param + '-value').textContent = value.toFixed(3);
+            const decimals = (param === 'kp' && Math.abs(value) >= 10) ? 1 : 3;
+            document.getElementById(param + '-value').textContent = value.toFixed(decimals);
+        }
+        
+        function stopRobot() {
+            document.getElementById('magnitude').value = 0;
+            updateValue('magnitude');
+            setParams();
+        }
+        
+        // Configuration dialog for parameter ranges
+        let rangeConfig = {
+            kp: { min: -50, max: 50, step: 0.1 },
+            ki: { min: 0, max: 1, step: 0.001 },
+            magnitude: { min: -1, max: 1, step: 0.001 },
+            direction: { min: -2, max: 2, step: 0.01 }
+        };
+        
+        function showRangeConfig() {
+            const dialog = document.createElement('div');
+            dialog.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:white;padding:20px;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,0.3);z-index:1000;';
+            
+            let html = '<h3>Configure Parameter Ranges</h3>';
+            for (const param in rangeConfig) {
+                html += `
+                    <div style="margin:10px 0;">
+                        <strong>${param.toUpperCase()}:</strong><br>
+                        Min: <input type="number" id="${param}-min" value="${rangeConfig[param].min}" style="width:60px;">
+                        Max: <input type="number" id="${param}-max" value="${rangeConfig[param].max}" style="width:60px;">
+                        Step: <input type="number" id="${param}-step" value="${rangeConfig[param].step}" step="0.001" style="width:60px;">
+                    </div>
+                `;
+            }
+            html += '<button onclick="applyRangeConfig()">Apply</button> ';
+            html += '<button onclick="closeRangeConfig()">Cancel</button>';
+            
+            dialog.innerHTML = html;
+            dialog.id = 'range-config-dialog';
+            document.body.appendChild(dialog);
+            
+            // Add backdrop
+            const backdrop = document.createElement('div');
+            backdrop.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:999;';
+            backdrop.id = 'range-config-backdrop';
+            backdrop.onclick = closeRangeConfig;
+            document.body.appendChild(backdrop);
+        }
+        
+        function applyRangeConfig() {
+            for (const param in rangeConfig) {
+                rangeConfig[param].min = parseFloat(document.getElementById(`${param}-min`).value);
+                rangeConfig[param].max = parseFloat(document.getElementById(`${param}-max`).value);
+                rangeConfig[param].step = parseFloat(document.getElementById(`${param}-step`).value);
+                
+                // Update the actual sliders
+                const slider = document.getElementById(param);
+                slider.min = rangeConfig[param].min;
+                slider.max = rangeConfig[param].max;
+                slider.step = rangeConfig[param].step;
+            }
+            closeRangeConfig();
+        }
+        
+        function closeRangeConfig() {
+            const dialog = document.getElementById('range-config-dialog');
+            const backdrop = document.getElementById('range-config-backdrop');
+            if (dialog) dialog.remove();
+            if (backdrop) backdrop.remove();
         }
         
         // Arrow key control for manual mode
