@@ -4,6 +4,10 @@
 #include "driver/adc.h"
 #include "freertos/FreeRTOS.h"
 
+/**
+ * NOTE: CHANNEL 2 WON'T WORK WITH WIFI - UPDATE DRIVERS TO MORE RECENT ESP-IDF LIB
+ */
+
 typedef struct {
     const char       *name;          /* Tag for ESP-LOG                */
     adc_unit_t        adc_unit;      /* ADC_UNIT_1 or ADC_UNIT_2       */
@@ -14,6 +18,8 @@ typedef struct {
     UBaseType_t       core;          /* core the task runs on          */
     uint16_t          v_white_mv;
     uint16_t          v_black_mv;
+    uint16_t curr_v_mv;
+    uint8_t curr_percentage;
 } ir_sensor_t;
 
 /* Call once per sensor from main() */

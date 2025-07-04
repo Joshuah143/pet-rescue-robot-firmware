@@ -18,9 +18,12 @@
 
 #define BLINKY_PIN 2
 #define ENABLE_WIFI 1
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_drive_train";
+
+const ir_sensor_t line_follow_1_ir;
+const ir_sensor_t line_follow_2_ir;
 
 // Static control parameters
 static PID drive_pid;
@@ -35,10 +38,10 @@ static float motor_right_speed = 0.0f;
 
 #if !USE_MANUAL_DRIVE
 // Line sensor input function for PID mode
-float get_line_position(void) {
+float get_line_position() {
     // TODO: Implement actual sensor reading
     // Return value: -1.0 to 1.0 (-ve = left, +ve = right, 0 = centered)
-    return 0.0f;
+    return (float)(line_follow_1_ir.curr_percentage - line_follow_2_ir.curr_percentage);
 }
 #endif
 
@@ -197,7 +200,7 @@ void app_main(void) {
 #endif // ENABLE_WIFI
 
     // Example line following IR usage
-     const ir_sensor_t line_follow_1_ir = {
+    const ir_sensor_t line_follow_1_ir = {
         .name         = "line_follow_1",            /* tag that appears in the log   */
         .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
         .analog_ch    = ADC1_CHANNEL_0,           /* GPIO25 -> CH8                 */

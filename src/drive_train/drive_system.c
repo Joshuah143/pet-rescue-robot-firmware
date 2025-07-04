@@ -33,10 +33,9 @@ static void line_following_task(void* pvParameters) {
         // Check if motors are enabled
         if (drive_params.motor_enable && *drive_params.motor_enable) {
             // Get current line position from sensor
-            float line_position = 0.0f;
-            if (drive_params.get_line_position) {
-                line_position = drive_params.get_line_position();
-            }
+            float line_position = drive_params.get_line_position();
+
+            drive_params.pid_controller->Ki = 1;
             
             // Compute PID output for direction control
             float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
@@ -118,15 +117,4 @@ esp_err_t drive_system_init(
     }
     
     return ESP_OK;
-}
-
-// Example sensor input function (to be implemented based on actual hardware)
-// This would typically read from line sensors and return:
-// Negative values = line is to the left
-// Positive values = line is to the right
-// 0 = line is centered
-float example_line_sensor_input(void) {
-    // TODO: Replace with actual sensor reading
-    // For now, return 0 (centered)
-    return 0.0f;
 }

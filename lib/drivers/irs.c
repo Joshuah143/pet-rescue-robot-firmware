@@ -4,7 +4,7 @@
 #include "esp_adc_cal.h"
 #include "esp_log.h"
 #include "freertos/task.h"
-#include <inttypes.h>
+#include <inttypes.h> 
 
 static uint8_t mv_to_percentage(const ir_sensor_t *cfg, uint32_t mv) {
 
@@ -34,20 +34,20 @@ static void ir_task(void *arg)
     ESP_LOGI(cfg.name, "IR task running");
 
     while (true) {
-        /* ---- raw ADC to mV ---- */
         int raw = 0;
+        /* ---- raw ADC to mV ---- */
         if (cfg.adc_unit == ADC_UNIT_1) {
             raw = adc1_get_raw(cfg.analog_ch);
         } else {
             adc2_get_raw(cfg.analog_ch, cfg.width, &raw);
         }
-        uint32_t mv = esp_adc_cal_raw_to_voltage(raw, &adc_chars);
+        cfg.curr_v_mv = esp_adc_cal_raw_to_voltage(raw, &adc_chars);
 
         /* ---- mV to percentage ---- */
-        uint8_t percentage = mv_to_percentage(&cfg, mv);
+        cfg.curr_percentage = mv_to_percentage(&cfg, cfg.curr_v_mv);
 
         /* -------- Log -------- */
-        ESP_LOGI(cfg.name, "V = %4" PRIu32 " mV  = %3" PRIu8 "%%", mv, percentage);
+        ESP_LOGI(cfg.name, "V = %4" PRIu16 " mV  = %3" PRIu8 "%%", cfg.curr_v_mv, cfg.curr_percentage);
 
         vTaskDelay(pdMS_TO_TICKS(cfg.sample_ms));
     }
