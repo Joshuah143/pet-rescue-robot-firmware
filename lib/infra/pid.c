@@ -1,4 +1,5 @@
 #include "pid.h"
+#include "esp_log.h"
 
 #define CLAMP(x, min, max) ((x) < (min) ? (min) : ((x) > (max) ? (max) : (x)))
 
