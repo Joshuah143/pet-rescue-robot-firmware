@@ -22,8 +22,28 @@
 
 const char *TAG = "main_drive_train";
 
-const ir_sensor_t line_follow_1_ir;
-const ir_sensor_t line_follow_2_ir;
+ir_sensor_t line_follow_1_ir = {
+        .name         = "line_follow_1",            /* tag that appears in the log   */
+        .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
+        .analog_ch    = ADC1_CHANNEL_0,           /* GPIO25 -> CH8                 */
+        .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
+        .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
+        .sample_ms    = 100,                      /* print every 100 ms            */
+        .core         = 1,                         /* run the task on core 1        */
+        .v_black_mv = 2743,
+        .v_white_mv = 304
+    };
+ir_sensor_t line_follow_2_ir = {
+        .name         = "line_follow_2",            /* tag that appears in the log   */
+        .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
+        .analog_ch    = ADC1_CHANNEL_3,           /* GPIO26 -> CH9                 */
+        .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
+        .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
+        .sample_ms    = 100,                      /* print every 100 ms            */
+        .core         = 1,                         /* run the task on core 1        */
+        .v_black_mv = 2711,
+        .v_white_mv = 264
+    };
 
 // Static control parameters
 static PID drive_pid;
@@ -41,7 +61,10 @@ static float motor_right_speed = 0.0f;
 float get_line_position() {
     // TODO: Implement actual sensor reading
     // Return value: -1.0 to 1.0 (-ve = left, +ve = right, 0 = centered)
-    return (float)(line_follow_1_ir.curr_percentage - line_follow_2_ir.curr_percentage);
+
+    ESP_LOGI(TAG, "line position is being computed");
+    ESP_LOGI(TAG, "1: %u, 2: %u", line_follow_1_ir.curr_percentage, line_follow_2_ir.curr_percentage);
+    return (float)line_follow_1_ir.curr_percentage - (float)line_follow_2_ir.curr_percentage;
 }
 #endif
 
@@ -198,31 +221,6 @@ void app_main(void) {
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
 #endif // ENABLE_WIFI
-
-    // Example line following IR usage
-    const ir_sensor_t line_follow_1_ir = {
-        .name         = "line_follow_1",            /* tag that appears in the log   */
-        .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
-        .analog_ch    = ADC1_CHANNEL_0,           /* GPIO25 -> CH8                 */
-        .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
-        .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
-        .sample_ms    = 100,                      /* print every 100 ms            */
-        .core         = 1,                         /* run the task on core 1        */
-        .v_black_mv = 2743,
-        .v_white_mv = 304
-    };
-
-    const ir_sensor_t line_follow_2_ir = {
-        .name         = "line_follow_2",            /* tag that appears in the log   */
-        .adc_unit     = ADC_UNIT_1,               /* because GPIO25 lives on ADC2  */
-        .analog_ch    = ADC1_CHANNEL_3,           /* GPIO26 -> CH9                 */
-        .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
-        .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
-        .sample_ms    = 100,                      /* print every 100 ms            */
-        .core         = 1,                         /* run the task on core 1        */
-        .v_black_mv = 2711,
-        .v_white_mv = 264
-    };
 
     init_ir_task(&line_follow_1_ir);
     init_ir_task(&line_follow_2_ir);

@@ -35,7 +35,7 @@ static void line_following_task(void* pvParameters) {
             // Get current line position from sensor
             float line_position = drive_params.get_line_position();
 
-            drive_params.pid_controller->Ki = 1;
+            ESP_LOGI("FUCK", "%.3f", line_position);
             
             // Compute PID output for direction control
             float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
