@@ -18,7 +18,7 @@
 
 #define BLINKY_PIN 2
 #define ENABLE_WIFI 1
-#define USE_MANUAL_DRIVE 0
+#define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
 
@@ -28,8 +28,8 @@ ir_sensor_t line_follow_1_ir = {
         .analog_ch    = ADC1_CHANNEL_0,           /* GPIO25 -> CH8                 */
         .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
         .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
-        .v_black_mv = 2743,
-        .v_white_mv = 304
+        .v_black_mv = 2500,
+        .v_white_mv = 100
     };
 ir_sensor_t line_follow_2_ir = {
         .name         = "line_follow_2",            /* tag that appears in the log   */
@@ -37,8 +37,8 @@ ir_sensor_t line_follow_2_ir = {
         .analog_ch    = ADC1_CHANNEL_3,           /* GPIO26 -> CH9                 */
         .width        = ADC_WIDTH_BIT_12,         /* 0-4095                        */
         .atten        = ADC_ATTEN_DB_11,          /* full 0-3.3 V scale            */
-        .v_black_mv = 2711,
-        .v_white_mv = 264
+        .v_black_mv = 2500,
+        .v_white_mv = 100
     };
 
 // Static control parameters
@@ -62,7 +62,7 @@ float get_line_position() {
     // Calculate line position based on sensor difference
     // Return value: -100 to 100 (-ve = left, +ve = right, 0 = centered)
     // Normalize to -1.0 to 1.0 range
-    float diff = (float)line_follow_1_ir.curr_percentage - (float)line_follow_2_ir.curr_percentage;
+    float diff = (float)line_follow_1_ir.curr_v_mv - (float)line_follow_2_ir.curr_v_mv;
     return diff / 100.0f;
 }
 #endif
@@ -75,6 +75,12 @@ void control_params_task(void *pvParameters) {
             drive_pid.Kp = params->kp;
             drive_pid.Ki = params->ki;
             drive_magnitude = params->magnitude;
+            
+            // Update sensor calibration values
+            line_follow_1_ir.v_black_mv = params->v_black_mv_sensor1;
+            line_follow_1_ir.v_white_mv = params->v_white_mv_sensor1;
+            line_follow_2_ir.v_black_mv = params->v_black_mv_sensor2;
+            line_follow_2_ir.v_white_mv = params->v_white_mv_sensor2;
             
 #if USE_MANUAL_DRIVE
             // In manual mode, use direction from web interface
@@ -110,6 +116,13 @@ void telemetry_task(void *pvParameters) {
         cJSON *telemetry = cJSON_CreateObject();
         cJSON_AddNumberToObject(telemetry, "left_motor_actual", motor_left_speed);
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
+        
+        // IR sensor data
+        cJSON_AddNumberToObject(telemetry, "sensor1_mv", line_follow_1_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "sensor1_percentage", line_follow_1_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "sensor2_mv", line_follow_2_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "sensor2_percentage", line_follow_2_ir.curr_percentage);
+        
         cJSON_AddItemToObject(root, "telemetry", telemetry);
         
 

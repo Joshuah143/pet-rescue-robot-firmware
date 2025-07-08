@@ -11,7 +11,11 @@ static robot_control_params_t control_params = {
     .kp = 1.0,
     .ki = 0.1,
     .magnitude = 0.0,
-    .direction = 0.0
+    .direction = 0.0,
+    .v_black_mv_sensor1 = 234,
+    .v_white_mv_sensor1 = 726,
+    .v_black_mv_sensor2 = 1117,
+    .v_white_mv_sensor2 = 461
 };
 
 static esp_err_t handle_ws_message(httpd_req_t *req, httpd_ws_frame_t *ws_pkt) {
@@ -35,6 +39,10 @@ static esp_err_t handle_ws_message(httpd_req_t *req, httpd_ws_frame_t *ws_pkt) {
                 cJSON_AddNumberToObject(response, "ki", control_params.ki);
                 cJSON_AddNumberToObject(response, "magnitude", control_params.magnitude);
                 cJSON_AddNumberToObject(response, "direction", control_params.direction);
+                cJSON_AddNumberToObject(response, "v_black_mv_sensor1", control_params.v_black_mv_sensor1);
+                cJSON_AddNumberToObject(response, "v_white_mv_sensor1", control_params.v_white_mv_sensor1);
+                cJSON_AddNumberToObject(response, "v_black_mv_sensor2", control_params.v_black_mv_sensor2);
+                cJSON_AddNumberToObject(response, "v_white_mv_sensor2", control_params.v_white_mv_sensor2);
                 
                 char *response_str = cJSON_Print(response);
                 httpd_ws_frame_t ws_response = {
@@ -57,6 +65,10 @@ static esp_err_t handle_ws_message(httpd_req_t *req, httpd_ws_frame_t *ws_pkt) {
                     cJSON *ki = cJSON_GetObjectItem(params, "ki");
                     cJSON *magnitude = cJSON_GetObjectItem(params, "magnitude");
                     cJSON *direction = cJSON_GetObjectItem(params, "direction");
+                    cJSON *v_black_mv_sensor1 = cJSON_GetObjectItem(params, "v_black_mv_sensor1");
+                    cJSON *v_white_mv_sensor1 = cJSON_GetObjectItem(params, "v_white_mv_sensor1");
+                    cJSON *v_black_mv_sensor2 = cJSON_GetObjectItem(params, "v_black_mv_sensor2");
+                    cJSON *v_white_mv_sensor2 = cJSON_GetObjectItem(params, "v_white_mv_sensor2");
                     
                     if (kp && cJSON_IsNumber(kp)) {
                         control_params.kp = kp->valuedouble;
@@ -69,6 +81,18 @@ static esp_err_t handle_ws_message(httpd_req_t *req, httpd_ws_frame_t *ws_pkt) {
                     }
                     if (direction && cJSON_IsNumber(direction)) {
                         control_params.direction = direction->valuedouble;
+                    }
+                    if (v_black_mv_sensor1 && cJSON_IsNumber(v_black_mv_sensor1)) {
+                        control_params.v_black_mv_sensor1 = (uint16_t)v_black_mv_sensor1->valuedouble;
+                    }
+                    if (v_white_mv_sensor1 && cJSON_IsNumber(v_white_mv_sensor1)) {
+                        control_params.v_white_mv_sensor1 = (uint16_t)v_white_mv_sensor1->valuedouble;
+                    }
+                    if (v_black_mv_sensor2 && cJSON_IsNumber(v_black_mv_sensor2)) {
+                        control_params.v_black_mv_sensor2 = (uint16_t)v_black_mv_sensor2->valuedouble;
+                    }
+                    if (v_white_mv_sensor2 && cJSON_IsNumber(v_white_mv_sensor2)) {
+                        control_params.v_white_mv_sensor2 = (uint16_t)v_white_mv_sensor2->valuedouble;
                     }
                     
                     // Send acknowledgment
@@ -88,8 +112,9 @@ static esp_err_t handle_ws_message(httpd_req_t *req, httpd_ws_frame_t *ws_pkt) {
                     cJSON_Delete(ack);
                     free(ack_str);
                     
-                    ESP_LOGI(TAG, "Params updated - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f", 
-                            control_params.kp, control_params.ki, control_params.magnitude, control_params.direction);
+                    ESP_LOGI(TAG, "Params updated - Kp: %.2f, Ki: %.2f, Magnitude: %.2f, Direction: %.2f, v_black_mv_s1: %d, v_white_mv_s1: %d, v_black_mv_s2: %d, v_white_mv_s2: %d", 
+                            control_params.kp, control_params.ki, control_params.magnitude, control_params.direction,
+                            control_params.v_black_mv_sensor1, control_params.v_white_mv_sensor1, control_params.v_black_mv_sensor2, control_params.v_white_mv_sensor2);
                 }
             }
         }

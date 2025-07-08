@@ -8,6 +8,10 @@ typedef struct {
     float ki;
     float magnitude;
     float direction;
+    uint16_t v_black_mv_sensor1;
+    uint16_t v_white_mv_sensor1;
+    uint16_t v_black_mv_sensor2;
+    uint16_t v_white_mv_sensor2;
 } robot_control_params_t;
 
 esp_err_t websocket_server_init(void);

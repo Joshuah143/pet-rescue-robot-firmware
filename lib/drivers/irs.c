@@ -44,7 +44,7 @@ void ir_sensor_read(ir_sensor_t *cfg)
     cfg->curr_percentage = mv_to_percentage(cfg, cfg->curr_v_mv);
 
     /* -------- Log -------- */
-    ESP_LOGD(cfg->name, "V = %4" PRIu16 " mV  = %3" PRIu8 "%%", cfg->curr_v_mv, cfg->curr_percentage);
+    ESP_LOGI(cfg->name, "V = %4" PRIu16 " mV  = %3" PRIu8 "%%", cfg->curr_v_mv, cfg->curr_percentage);
 }
 
 uint16_t ir_sensor_get_mv(ir_sensor_t *cfg)
