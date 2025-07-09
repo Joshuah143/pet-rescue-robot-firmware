@@ -14,9 +14,9 @@ void pid_init(PID *pid, const PID_Config *pid_config) {
 }
 
 float pid_compute(PID *pid, float setpoint, float input) {
-    // pid->Ki = 0;
     pid->error = setpoint - input;
     pid->integral += pid->error;
+    pid->derivative = (input - pid->prev_input);
     pid->derivative = (input - pid->prev_input);
     pid->prev_input = input;
     float output = pid->Kp * pid->error + pid->Ki * pid->integral - pid->Kd * pid->derivative;
