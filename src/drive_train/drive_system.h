@@ -29,4 +29,11 @@ esp_err_t drive_system_init(
 // Example sensor function (implement your own based on hardware)
 float example_line_sensor_input(void);
 
+// Get the current PID controller instance
+// Returns pointer to the PID controller, or NULL if not initialized
+PID* drive_system_get_pid_controller(void);
+
+// Get current motor magnitude value
+float drive_system_get_magnitude(void);
+
 #endif // DRIVE_SYSTEM_H

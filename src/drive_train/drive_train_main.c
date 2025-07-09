@@ -48,6 +48,20 @@ static float direction = 0.0f;
 static bool motor_enable = true;
 
 // Motor state for telemetry
+
+// Callback functions for websocket server
+static void get_pid_params(float* kp, float* ki, float* kd) {
+    if (kp) *kp = drive_pid.Kp;
+    if (ki) *ki = drive_pid.Ki;
+    if (kd) *kd = drive_pid.Kd;
+}
+
+static void set_pid_params(float kp, float ki, float kd) {
+    drive_pid.Kp = kp;
+    drive_pid.Ki = ki;
+    drive_pid.Kd = kd;
+    ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
+}
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
@@ -69,8 +83,7 @@ void control_params_task(void *pvParameters) {
     while (1) {
         robot_control_params_t *params = websocket_get_control_params();
         if (params) {
-            drive_pid.Kp = params->kp;
-            drive_pid.Ki = params->ki;
+            // PID params are now updated via websocket callback
             drive_magnitude = params->magnitude;
             
             // Update sensor calibration values
@@ -158,7 +171,7 @@ void app_main(void) {
 
     // Start WebSocket server
     ESP_LOGI(TAG, "Starting WebSocket server...");
-    esp_err_t ws_ret = websocket_server_init();
+    esp_err_t ws_ret = websocket_server_init(get_pid_params, set_pid_params);
     if (ws_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to start WebSocket server: %s", esp_err_to_name(ws_ret));
     }
@@ -200,11 +213,11 @@ void app_main(void) {
     ESP_LOGI(TAG, "Starting in PID CONTROL mode - automatic line following");
     
     PID_Config pid_cfg = {
-        .Kp = 1.0f,
-        .Ki = 0.1f,
-        .Kd = 0.0f,  // Will be forced to 0 in drive_system
-        .out_min = -0.25f,
-        .out_max = 0.25f // TODO: TUNE THESE!
+        .Kp = 0.02f,
+        .Ki = 0.0f,
+        .Kd = 0.0f, 
+        .out_min = -20.0f,
+        .out_max = 20.0f // TODO: TUNE THESE!
     };
     pid_init(&drive_pid, &pid_cfg);
     
