@@ -39,12 +39,7 @@ void ir_sensor_read(ir_sensor_t *cfg)
         adc2_get_raw(cfg->analog_ch, cfg->width, &raw);
     }
     cfg->curr_v_mv = esp_adc_cal_raw_to_voltage(raw, &adc_chars);
-
-    /* ---- mV to percentage ---- */
     cfg->curr_percentage = mv_to_percentage(cfg, cfg->curr_v_mv);
-
-    /* -------- Log -------- */
-    ESP_LOGI(cfg->name, "V = %4" PRIu16 " mV  = %3" PRIu8 "%%", cfg->curr_v_mv, cfg->curr_percentage);
 }
 
 uint16_t ir_sensor_get_mv(ir_sensor_t *cfg)

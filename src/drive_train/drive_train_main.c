@@ -18,7 +18,7 @@
 
 #define BLINKY_PIN 2
 #define ENABLE_WIFI 1
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_drive_train";
 
@@ -59,9 +59,6 @@ float get_line_position() {
     ir_sensor_read(&line_follow_1_ir);
     ir_sensor_read(&line_follow_2_ir);
     
-    // Calculate line position based on sensor difference
-    // Return value: -100 to 100 (-ve = left, +ve = right, 0 = centered)
-    // Normalize to -1.0 to 1.0 range
     float diff = (float)line_follow_1_ir.curr_v_mv - (float)line_follow_2_ir.curr_v_mv;
     return diff / 100.0f;
 }
@@ -91,12 +88,9 @@ void control_params_task(void *pvParameters) {
             if (drive_motors.initialized && motor_enable) {
                 set_motor_control(&drive_motors, drive_magnitude, direction);
             }
-#else
-            // In PID mode, direction comes from PID controller, not web interface
-            ESP_LOGI(TAG, "PID mode - Kp: %.2f, Ki: %.2f, Magnitude: %.2f", 
-                     drive_pid.Kp, drive_pid.Ki, drive_magnitude);
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
+            ESP_LOGI(TAG, "Voltages: %d %d", line_follow_1_ir.curr_v_mv, line_follow_2_ir.curr_v_mv);
         }  
     }
 }

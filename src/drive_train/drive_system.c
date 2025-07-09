@@ -42,10 +42,7 @@ static void line_following_task(void* pvParameters) {
             
             // Get current magnitude (speed)
             float speed = 0.0f;
-            if (drive_params.magnitude) {
-                speed = *drive_params.magnitude;
-            }
-            
+
             // Apply motor control with constant speed and PID-controlled direction
             // Direction output from PID will steer the robot
             // Positive direction = turn right, negative = turn left
