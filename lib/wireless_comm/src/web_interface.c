@@ -381,15 +381,15 @@ const char web_interface_html[] = R"=====(
             
             // Check which keys are pressed
             if (keysPressed['ArrowUp']) {
-                newMagnitude = 0.5;
+                newMagnitude = 1;
             } else if (keysPressed['ArrowDown']) {
-                newMagnitude = -0.5;
+                newMagnitude = -1;
             }
             
             if (keysPressed['ArrowLeft']) {
-                newDirection = -1.0;
+                newDirection = 0.5;
             } else if (keysPressed['ArrowRight']) {
-                newDirection = 1.0;
+                newDirection = -0.5;
             }
             
             // Always update sliders to ensure they return to 0 when keys are released

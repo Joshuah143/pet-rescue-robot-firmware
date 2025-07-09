@@ -4,7 +4,7 @@
 #include "esp_http_server.h"
 
 // Callback function types
-typedef void (*get_pid_params_fn)(float* kp, float* ki, float* kd);
+typedef void (*get_pid_params_fn)(float *kp, float *ki, float *kd);
 typedef void (*set_pid_params_fn)(float kp, float ki, float kd);
 
 typedef struct {
@@ -21,7 +21,7 @@ typedef struct {
 
 esp_err_t websocket_server_init(get_pid_params_fn get_params, set_pid_params_fn set_params);
 esp_err_t websocket_server_stop(void);
-void websocket_broadcast_telemetry(const char* json_data);
-robot_control_params_t* websocket_get_control_params(void);
+void websocket_broadcast_telemetry(const char *json_data);
+robot_control_params_t *websocket_get_control_params(void);
 
 #endif // WEBSOCKET_SERVER_H

@@ -51,7 +51,6 @@ typedef struct {
  */
 esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t *config);
 
-
 /**
  * @brief Set motor control parameters with differential steering
  *
@@ -68,7 +67,7 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
  *              - Positive values: turn right
  *              - 0: straight
  * @return esp_err_t ESP_OK on success, error code on failure
- * 
+ *
  * @note If your robot turns the wrong way, check the motor mapping in the implementation
  */
 esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direction);
