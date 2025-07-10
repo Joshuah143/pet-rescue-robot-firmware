@@ -41,9 +41,12 @@ void app_main(void) {
     while (1) {
         ESP_LOGI(TAG, "Heartbeat");
 
-        mg90s_set_angle(servo, 0);    vTaskDelay(pdMS_TO_TICKS(1000));
-        mg90s_set_angle(servo, 90);   vTaskDelay(pdMS_TO_TICKS(1000));
-        mg90s_set_angle(servo, 180);  vTaskDelay(pdMS_TO_TICKS(1000));
+        mg90s_set_angle(servo, 0);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        mg90s_set_angle(servo, 90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        mg90s_set_angle(servo, 180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 
