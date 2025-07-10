@@ -35,8 +35,11 @@ void app_main(void) {
         .max_angle_degrees = 260       // Assuming 270° pot
     };
     static pot_handle_t pot_handle;
-    pot_init(&pot_handle, &pot_config);
-    
+    esp_err_t pot_init_result = pot_init(&pot_handle, &pot_config);
+    if (pot_init_result != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize potentiometer: %s", esp_err_to_name(pot_init_result));
+        return; // Exit app_main if initialization fails
+    }
     // Keep app_main running and monitor sensors
     uint32_t last_count = 0;
     uint32_t loop_count = 0;
