@@ -160,19 +160,28 @@ const char web_interface_html[] = R"=====(
             <div class="control-group">
                 <label for="kp">
                     Kp (Proportional Gain): 
-                    <span id="kp-value" class="value-display">1.000</span>
+                    <span id="kp-value" class="value-display">0.020</span>
                 </label>
-                <input type="range" id="kp" min="-50" max="50" step="0.1" value="1.0" 
+                <input type="range" id="kp" min="0" max="0.1" step="0.001" value="0.02" 
                        oninput="updateValue('kp')" onchange="setParams()">
             </div>
             
             <div class="control-group">
                 <label for="ki">
                     Ki (Integral Gain): 
-                    <span id="ki-value" class="value-display">0.100</span>
+                    <span id="ki-value" class="value-display">0.000</span>
                 </label>
-                <input type="range" id="ki" min="0" max="1" step="0.001" value="0.1" 
+                <input type="range" id="ki" min="0" max="0.1" step="0.001" value="0" 
                        oninput="updateValue('ki')" onchange="setParams()">
+            </div>
+            
+            <div class="control-group">
+                <label for="kd">
+                    Kd (Derivative Gain): 
+                    <span id="kd-value" class="value-display">0.000</span>
+                </label>
+                <input type="range" id="kd" min="0" max="0.1" step="0.001" value="0" 
+                       oninput="updateValue('kd')" onchange="setParams()">
             </div>
             
             <div class="control-group">
@@ -251,10 +260,12 @@ const char web_interface_html[] = R"=====(
                 if (data.type === 'param_values') {
                     document.getElementById('kp').value = data.kp;
                     document.getElementById('ki').value = data.ki;
+                    document.getElementById('kd').value = data.kd || 0;
                     document.getElementById('magnitude').value = data.magnitude;
                     document.getElementById('direction').value = data.direction || 0;
                     updateValue('kp');
                     updateValue('ki');
+                    updateValue('kd');
                     updateValue('magnitude');
                     updateValue('direction');
                     console.log('Params updated:', data);
@@ -276,11 +287,12 @@ const char web_interface_html[] = R"=====(
             if (ws && ws.readyState === WebSocket.OPEN) {
                 const kp = parseFloat(document.getElementById('kp').value);
                 const ki = parseFloat(document.getElementById('ki').value);
+                const kd = parseFloat(document.getElementById('kd').value);
                 const magnitude = parseFloat(document.getElementById('magnitude').value);
                 const direction = parseFloat(document.getElementById('direction').value);
                 const message = {
                     type: 'set_params',
-                    params: {kp: kp, ki: ki, magnitude: magnitude, direction: direction}
+                    params: {kp: kp, ki: ki, kd: kd, magnitude: magnitude, direction: direction}
                 };
                 ws.send(JSON.stringify(message));
                 console.log('Sent params update:', message);
@@ -289,7 +301,7 @@ const char web_interface_html[] = R"=====(
         
         function updateValue(param) {
             const value = parseFloat(document.getElementById(param).value);
-            const decimals = (param === 'kp' && Math.abs(value) >= 10) ? 1 : 3;
+            const decimals = 3;  // Always use 3 decimals for consistency
             document.getElementById(param + '-value').textContent = value.toFixed(decimals);
         }
         
@@ -301,8 +313,9 @@ const char web_interface_html[] = R"=====(
         
         // Configuration dialog for parameter ranges
         let rangeConfig = {
-            kp: { min: -50, max: 50, step: 0.1 },
-            ki: { min: 0, max: 1, step: 0.001 },
+            kp: { min: 0, max: 0.1, step: 0.001 },
+            ki: { min: 0, max: 0.1, step: 0.001 },
+            kd: { min: 0, max: 0.1, step: 0.001 },
             magnitude: { min: -1, max: 1, step: 0.001 },
             direction: { min: -2, max: 2, step: 0.01 }
         };
@@ -368,15 +381,15 @@ const char web_interface_html[] = R"=====(
             
             // Check which keys are pressed
             if (keysPressed['ArrowUp']) {
-                newMagnitude = 0.5;
+                newMagnitude = 1;
             } else if (keysPressed['ArrowDown']) {
-                newMagnitude = -0.5;
+                newMagnitude = -1;
             }
             
             if (keysPressed['ArrowLeft']) {
-                newDirection = -1.0;
+                newDirection = 0.5;
             } else if (keysPressed['ArrowRight']) {
-                newDirection = 1.0;
+                newDirection = -0.5;
             }
             
             // Always update sliders to ensure they return to 0 when keys are released

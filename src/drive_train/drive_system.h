@@ -17,16 +17,17 @@ typedef float (*sensor_input_fn)(void);
 //   magnitude - Pointer to global speed magnitude variable
 //   motor_enable - Pointer to global motor enable flag
 //   sample_period_ms - Sample period in milliseconds
-esp_err_t drive_system_init(
-    PID* pid_controller,
-    sensor_input_fn get_line_position,
-    h_bridge_handle_t* motors,
-    float* magnitude,
-    bool* motor_enable,
-    uint32_t sample_period_ms
-);
+esp_err_t drive_system_init(PID *pid_controller, sensor_input_fn get_line_position,
+    h_bridge_handle_t *motors, float *magnitude, bool *motor_enable, uint32_t sample_period_ms);
 
 // Example sensor function (implement your own based on hardware)
 float example_line_sensor_input(void);
+
+// Get the current PID controller instance
+// Returns pointer to the PID controller, or NULL if not initialized
+PID *drive_system_get_pid_controller(void);
+
+// Get current motor magnitude value
+float drive_system_get_magnitude(void);
 
 #endif // DRIVE_SYSTEM_H

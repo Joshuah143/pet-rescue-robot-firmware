@@ -1,7 +1,6 @@
 #pragma once
 
-typedef struct
-{
+typedef struct {
     float Kp, Ki, Kd;       // Gains for each term
     float error;            // Current error = setpoint - input
     float derivative;       // Change in input
@@ -10,8 +9,7 @@ typedef struct
     float out_min, out_max; // Clamp bounds for output
 } PID;
 
-typedef struct
-{
+typedef struct {
     const float Kp;
     const float Ki;
     const float Kd;
