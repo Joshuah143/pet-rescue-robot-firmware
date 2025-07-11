@@ -27,24 +27,25 @@ void app_main(void) {
 
     init_blinky_task(BLINKY_PIN);
 
-    static const cont_servo_config_t cont_servo_cfg = {
+    static const mg90s_servo_config_t servo_config = {
         .gpio_num = GPIO_NUM_32,
         .channel  = LEDC_CHANNEL_0,
         .timer    = LEDC_TIMER_0,
+        .max_deg = 180,
+        .min_us = 400,
+        .max_us = 2400,
     };
 
-    cont_servo_handle_t cont_servo;
-    ESP_ERROR_CHECK(cont_servo_init(&cont_servo_cfg, &cont_servo));
+    mg90s_handle_t servo;
+    ESP_ERROR_CHECK(mg90s_create(&servo_config, &servo));
 
     while (1) {
         ESP_LOGI(TAG, "Heartbeat");
 
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        cont_servo_set_CW(cont_servo);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        cont_servo_set_CCW(cont_servo);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        cont_servo_set_stop(cont_servo);
+        vTaskDelay(pdMS_TO_TICKS(2500));
+        mg90s_set_angle(servo, 180);
+        vTaskDelay(pdMS_TO_TICKS(2500));
+        mg90s_set_angle(servo, 0);
     }
 }
 
