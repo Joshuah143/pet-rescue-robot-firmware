@@ -66,6 +66,30 @@ static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
 
 #if !USE_MANUAL_DRIVE
+
+/* --------Line Following Cookage START ------- */
+/**
+ * TODO: change line following to state based
+ * i.e., 5 states: 
+ * - on_line_state
+ * - left_line_state
+ * - right_line_state
+ * - left_HOLYFUCK_line_state
+ * - right_HOLYFUCK_line_state
+ * 
+ * SUDO CODE: 
+ * a = left minus right
+ * if y < a < x then on_line_state
+ * if x < a < z then left_on_line_state and set small right turn rate
+ * if y > a > t then right_on_line_state and set small left turn rate
+ * if z < a then left_HOLYFUCK_on_line_state and set large right turn rate (OR STOP AND TURN ONLY)
+ * if t > a then right_HOLYFUCK_on_line_state and set large left turn rate (OR STOP AND TURN ONLY)
+ * 
+ * NOTE: sensors MUST be percise and dynamic for this to work
+ * - add pots to calibrate sensor voltages
+ * - move IR closer together?
+ * - make shroud smaller so IR have more dynamic view of the environment
+ */
 // Line sensor input function for PID mode
 float get_line_position() {
     // Read both IR sensors
