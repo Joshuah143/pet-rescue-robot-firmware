@@ -13,11 +13,10 @@
 #include "h_bridge.h"
 #include "irs.h"
 #include "pid.h"
-#include "websocket_server.h"
-#include "wifi_manager.h"
+#include "serial_protocol.h"
 
 #define BLINKY_PIN 2
-#define ENABLE_WIFI 1
+#define ENABLE_WIFI 0  // Disabled to use ADC2
 #define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
@@ -25,14 +24,14 @@ const char *TAG = "main_drive_train";
 ir_sensor_t line_follow_1_ir = {.name = "line_follow_1", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
     .analog_ch = ADC1_CHANNEL_0,                         /* GPIO25 -> CH8                 */
-    .width = ADC_WIDTH_BIT_12,                           /* 0-4095                        */
+    .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
     .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
     .v_white_mv = 100};
 ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
     .analog_ch = ADC1_CHANNEL_3,                         /* GPIO26 -> CH9                 */
-    .width = ADC_WIDTH_BIT_12,                           /* 0-4095                        */
+    .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
     .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
     .v_white_mv = 100};

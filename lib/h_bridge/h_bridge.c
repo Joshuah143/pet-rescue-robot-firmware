@@ -69,6 +69,9 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
     ledc_channel_config(&ledc_channel_b_rev);
 
     handle->initialized = true;
+    /* initialize last commanded speeds */
+    handle->last_left_speed = 0.0f;
+    handle->last_right_speed = 0.0f;
     return ESP_OK;
 }
 
@@ -128,6 +131,9 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
         ESP_LOGI(TAG, "Failed to take mutex for motor");
         return ESP_ERR_TIMEOUT;
     }
+    /* Record the last commanded speeds */
+    handle->last_left_speed = left_motor_speed;
+    handle->last_right_speed = right_motor_speed;
 
 // Motor mapping configuration
 // By default: Motor A = Left, Motor B = Right
@@ -182,6 +188,8 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
     ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_b_fwd_pwm_channel);
     ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_b_rev_pwm_channel);
 
+    ESP_LOGI(TAG, "Motor control set - Left: %.2f, Right: %.2f", left_motor_speed, right_motor_speed);
+
     // Release mutex
     xSemaphoreGive(handle->mutex);
     return ESP_OK;
@@ -221,5 +229,30 @@ esp_err_t h_bridge_deinit(h_bridge_handle_t *handle) {
     }
 
     ESP_LOGI(TAG, "H-bridge deinitialized");
+    return ESP_OK;
+}
+/**
+ * @brief Get the last commanded motor speeds
+ *
+ * @param handle Pointer to the H-bridge handle
+ * @param left Output pointer to receive last left motor speed
+ * @param right Output pointer to receive last right motor speed
+ * @return esp_err_t ESP_OK on success, error code otherwise
+ */
+esp_err_t h_bridge_get_last_speeds(h_bridge_handle_t *handle, float *left, float *right) {
+    if (handle == NULL || !handle->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* Protect access with mutex */
+    if (xSemaphoreTake(handle->mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+    if (left) {
+        *left = handle->last_left_speed;
+    }
+    if (right) {
+        *right = handle->last_right_speed;
+    }
+    xSemaphoreGive(handle->mutex);
     return ESP_OK;
 }

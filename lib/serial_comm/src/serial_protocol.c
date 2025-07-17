@@ -1,0 +1,261 @@
+#include "serial_protocol.h"
+#include "esp_log.h"
+#include "driver/uart.h"
+#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "cJSON.h"
+#include <string.h>
+#include <stdio.h>
+
+static const char *TAG = "serial_protocol";
+
+// UART configuration
+#define UART_PORT_NUM UART_NUM_0
+#define UART_BAUD_RATE 115200
+#define BUF_SIZE 2048
+
+// Protocol framing
+#define FRAME_START 0x7E
+#define FRAME_END 0x7F
+#define FRAME_ESCAPE 0x7D
+
+// Task handles
+static TaskHandle_t rx_task_handle = NULL;
+
+// Callbacks
+static get_pid_params_cb get_pid_params = NULL;
+static set_pid_params_cb set_pid_params = NULL;
+
+// Control parameters
+static serial_control_params_t control_params = {
+    .magnitude = 0.0f,
+    .direction = 0.0f,
+    .drive_kp = 0.02f,
+    .drive_ki = 0.0f,
+    .drive_kd = 0.0f,
+    .arm_target_angle = 0.0f,
+    .v_black_mv_sensor1 = 2500,
+    .v_white_mv_sensor1 = 100,
+    .v_black_mv_sensor2 = 2500,
+    .v_white_mv_sensor2 = 100
+};
+
+static SemaphoreHandle_t params_mutex = NULL;
+
+// Send data with framing
+static esp_err_t send_frame(const uint8_t *data, size_t len) {
+    // Since we're using USB serial (UART0), we need to be careful about log interference
+    // Build complete message first
+    char *json_message = malloc(len + 100); // Extra space for prefix and suffix
+    if (!json_message) {
+        return ESP_ERR_NO_MEM;
+    }
+    
+    // Format: \n*** JSON START ***\n<json_data>\n*** JSON END ***\n
+    // This makes it easy to parse even if logs interrupt
+    int msg_len = snprintf(json_message, len + 100, 
+                          "\n*** JSON START ***\n%.*s\n*** JSON END ***\n", 
+                          (int)len, (const char*)data);
+    
+    // Send in one operation to minimize chance of interruption
+    uart_write_bytes(UART_PORT_NUM, json_message, msg_len);
+    
+    free(json_message);
+    return ESP_OK;
+}
+
+// Process received JSON message
+static void process_json_message(const char *json_str) {
+    cJSON *root = cJSON_Parse(json_str);
+    if (root == NULL) {
+        ESP_LOGE(TAG, "Failed to parse JSON");
+        return;
+    }
+    
+    cJSON *type = cJSON_GetObjectItem(root, "type");
+    if (type == NULL || !cJSON_IsString(type)) {
+        ESP_LOGE(TAG, "Missing or invalid message type");
+        cJSON_Delete(root);
+        return;
+    }
+    
+    if (strcmp(type->valuestring, "control") == 0) {
+        // Update control parameters
+        if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+            cJSON *item;
+            
+            if ((item = cJSON_GetObjectItem(root, "magnitude")) != NULL && cJSON_IsNumber(item)) {
+                control_params.magnitude = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "direction")) != NULL && cJSON_IsNumber(item)) {
+                control_params.direction = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "arm_target_angle")) != NULL && cJSON_IsNumber(item)) {
+                control_params.arm_target_angle = (float)item->valuedouble;
+            }
+            
+            // Update sensor calibration values
+            if ((item = cJSON_GetObjectItem(root, "v_black_mv_sensor1")) != NULL && cJSON_IsNumber(item)) {
+                control_params.v_black_mv_sensor1 = (uint16_t)item->valueint;
+            }
+            if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor1")) != NULL && cJSON_IsNumber(item)) {
+                control_params.v_white_mv_sensor1 = (uint16_t)item->valueint;
+            }
+            if ((item = cJSON_GetObjectItem(root, "v_black_mv_sensor2")) != NULL && cJSON_IsNumber(item)) {
+                control_params.v_black_mv_sensor2 = (uint16_t)item->valueint;
+            }
+            if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor2")) != NULL && cJSON_IsNumber(item)) {
+                control_params.v_white_mv_sensor2 = (uint16_t)item->valueint;
+            }
+            
+            xSemaphoreGive(params_mutex);
+            
+            // Send acknowledgment
+            serial_protocol_send_ack(MSG_TYPE_CONTROL);
+        }
+    } else if (strcmp(type->valuestring, "pid_params") == 0) {
+        // Update PID parameters
+        cJSON *kp = cJSON_GetObjectItem(root, "kp");
+        cJSON *ki = cJSON_GetObjectItem(root, "ki");
+        cJSON *kd = cJSON_GetObjectItem(root, "kd");
+        
+        if (kp && ki && kd && cJSON_IsNumber(kp) && cJSON_IsNumber(ki) && cJSON_IsNumber(kd)) {
+            if (set_pid_params) {
+                set_pid_params((float)kp->valuedouble, (float)ki->valuedouble, (float)kd->valuedouble);
+                
+                // Update stored values
+                if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+                    control_params.drive_kp = (float)kp->valuedouble;
+                    control_params.drive_ki = (float)ki->valuedouble;
+                    control_params.drive_kd = (float)kd->valuedouble;
+                    xSemaphoreGive(params_mutex);
+                }
+                
+                serial_protocol_send_ack(MSG_TYPE_PID_PARAMS);
+            }
+        }
+    }
+    
+    cJSON_Delete(root);
+}
+
+// Receive task
+static void serial_rx_task(void *pvParameters) {
+    char *line_buffer = malloc(BUF_SIZE);
+    size_t line_pos = 0;
+    
+    while (1) {
+        uint8_t byte;
+        int len = uart_read_bytes(UART_PORT_NUM, &byte, 1, pdMS_TO_TICKS(10));
+        
+        if (len > 0) {
+            if (byte == '\n') {
+                // Complete line received
+                line_buffer[line_pos] = '\0';
+                
+                // Check if it's a JSON message (starts with '{' and ends with '}')
+                if (line_pos > 0 && line_buffer[0] == '{' && line_buffer[line_pos-1] == '}') {
+                    process_json_message(line_buffer);
+                }
+                
+                line_pos = 0;
+            } else if (line_pos < BUF_SIZE - 1) {
+                line_buffer[line_pos++] = byte;
+            }
+        }
+    }
+    
+    free(line_buffer);
+}
+
+esp_err_t serial_protocol_init(get_pid_params_cb get_cb, set_pid_params_cb set_cb) {
+    get_pid_params = get_cb;
+    set_pid_params = set_cb;
+    
+    // Create mutex
+    params_mutex = xSemaphoreCreateMutex();
+    if (params_mutex == NULL) {
+        ESP_LOGE(TAG, "Failed to create mutex");
+        return ESP_ERR_NO_MEM;
+    }
+    
+    // Configure UART
+    uart_config_t uart_config = {
+        .baud_rate = UART_BAUD_RATE,
+        .data_bits = UART_DATA_8_BITS,
+        .parity = UART_PARITY_DISABLE,
+        .stop_bits = UART_STOP_BITS_1,
+        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_DEFAULT,
+    };
+    
+    ESP_ERROR_CHECK(uart_driver_install(UART_PORT_NUM, BUF_SIZE * 2, 0, 0, NULL, 0));
+    ESP_ERROR_CHECK(uart_param_config(UART_PORT_NUM, &uart_config));
+    
+    // Create receive task
+    xTaskCreate(serial_rx_task, "serial_rx", 4096, NULL, 10, &rx_task_handle);
+    
+    ESP_LOGI(TAG, "Serial protocol initialized at %d baud", UART_BAUD_RATE);
+    return ESP_OK;
+}
+
+esp_err_t serial_protocol_send_telemetry(const char *json_str) {
+    if (json_str == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    
+    // Parse the incoming telemetry JSON and add msg_type to it
+    cJSON *root = cJSON_Parse(json_str);
+    if (root == NULL) {
+        ESP_LOGE(TAG, "Failed to parse telemetry JSON");
+        return ESP_ERR_INVALID_ARG;
+    }
+    
+    // Add msg_type to the existing telemetry structure
+    cJSON_AddNumberToObject(root, "msg_type", MSG_TYPE_TELEMETRY);
+    
+    char *msg = cJSON_PrintUnformatted(root);
+    if (msg) {
+        send_frame((uint8_t*)msg, strlen(msg));
+        free(msg);
+    }
+    
+    cJSON_Delete(root);
+    return ESP_OK;
+}
+
+serial_control_params_t* serial_protocol_get_control_params(void) {
+    return &control_params;
+}
+
+esp_err_t serial_protocol_send_ack(uint8_t msg_type) {
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "msg_type", MSG_TYPE_ACK);
+    cJSON_AddNumberToObject(root, "ack_type", msg_type);
+    
+    char *msg = cJSON_PrintUnformatted(root);
+    if (msg) {
+        send_frame((uint8_t*)msg, strlen(msg));
+        free(msg);
+    }
+    
+    cJSON_Delete(root);
+    return ESP_OK;
+}
+
+esp_err_t serial_protocol_send_error(const char *error_msg) {
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "msg_type", MSG_TYPE_ERROR);
+    cJSON_AddStringToObject(root, "error", error_msg);
+    
+    char *msg = cJSON_PrintUnformatted(root);
+    if (msg) {
+        send_frame((uint8_t*)msg, strlen(msg));
+        free(msg);
+    }
+    
+    cJSON_Delete(root);
+    return ESP_OK;
+}

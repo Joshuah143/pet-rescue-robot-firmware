@@ -6,8 +6,6 @@
 
 // Type definitions
 typedef float (*sensor_input_fn)(void);
-
-// Structure to hold drive system parameters
 typedef struct {
     PID *pid_controller;
     sensor_input_fn get_line_position;
@@ -19,10 +17,8 @@ typedef struct {
 
 static const char *TAG = "drive_system";
 
-// Global parameters for the task
 static drive_system_params_t drive_params;
 
-// Line following control task
 static void line_following_task(void *pvParameters) {
     ESP_LOGI(TAG, "Line following task started");
 

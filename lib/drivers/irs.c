@@ -1,6 +1,6 @@
 #include "irs.h"
-#include "esp_adc_cal.h"
 #include "esp_log.h"
+#include "adc_manager.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,32 +14,40 @@ static uint8_t mv_to_percentage(const ir_sensor_t *cfg, uint32_t mv) {
     return (uint8_t)((mv - cfg->v_white_mv) * 100 / (cfg->v_black_mv - cfg->v_white_mv));
 }
 
-static esp_adc_cal_characteristics_t adc_chars;
-
 void ir_sensor_init(ir_sensor_t *cfg) {
     /* -------- ADC setup -------- */
-    adc1_config_width(cfg->width);
-    if (cfg->adc_unit == ADC_UNIT_1) {
-        adc1_config_channel_atten(cfg->analog_ch, cfg->atten);
-    } else {
-        adc2_config_channel_atten(cfg->analog_ch, cfg->atten);
-    }
-
-    esp_adc_cal_characterize(
-        cfg->adc_unit, cfg->atten, cfg->width, 1100, &adc_chars); /* 1.1 V eFuse Vref */
+    ESP_ERROR_CHECK(adc_manager_get_handle(cfg->adc_unit, &cfg->adc_handle));
+    
+    adc_oneshot_chan_cfg_t chan_config = {
+        .atten = cfg->atten,
+        .bitwidth = cfg->bitwidth,
+    };
+    
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(cfg->adc_handle, cfg->analog_ch, &chan_config));
+    
+    /* -------- ADC Calibration -------- */
+    adc_cali_line_fitting_config_t cali_config = {
+        .unit_id = cfg->adc_unit,
+        .atten = cfg->atten,
+        .bitwidth = cfg->bitwidth,
+    };
+    
+    ESP_ERROR_CHECK(adc_cali_create_scheme_line_fitting(&cali_config, &cfg->cali_handle));
 
     ESP_LOGI(cfg->name, "IR sensor initialized");
 }
 
 void ir_sensor_read(ir_sensor_t *cfg) {
     int raw = 0;
+    int voltage = 0;
+    
+    /* ---- raw ADC reading ---- */
+    ESP_ERROR_CHECK(adc_oneshot_read(cfg->adc_handle, cfg->analog_ch, &raw));
+    
     /* ---- raw ADC to mV ---- */
-    if (cfg->adc_unit == ADC_UNIT_1) {
-        raw = adc1_get_raw(cfg->analog_ch);
-    } else {
-        adc2_get_raw(cfg->analog_ch, cfg->width, &raw);
-    }
-    cfg->curr_v_mv = esp_adc_cal_raw_to_voltage(raw, &adc_chars);
+    ESP_ERROR_CHECK(adc_cali_raw_to_voltage(cfg->cali_handle, raw, &voltage));
+    
+    cfg->curr_v_mv = (uint16_t)voltage;
     cfg->curr_percentage = mv_to_percentage(cfg, cfg->curr_v_mv);
 }
 
@@ -49,4 +57,18 @@ uint16_t ir_sensor_get_mv(ir_sensor_t *cfg) {
 
 uint8_t ir_sensor_get_percentage(ir_sensor_t *cfg) {
     return cfg->curr_percentage;
+}
+
+void ir_sensor_deinit(ir_sensor_t *cfg) {
+    if (cfg->cali_handle) {
+        adc_cali_delete_scheme_line_fitting(cfg->cali_handle);
+        cfg->cali_handle = NULL;
+    }
+    
+    if (cfg->adc_handle) {
+        adc_manager_release_handle(cfg->adc_unit);
+        cfg->adc_handle = NULL;
+    }
+    
+    ESP_LOGI(cfg->name, "IR sensor deinitialized");
 }
