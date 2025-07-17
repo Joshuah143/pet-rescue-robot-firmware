@@ -22,13 +22,16 @@ typedef struct {
     bool initialized;
     adc_oneshot_unit_handle_t adc_handle;
     SemaphoreHandle_t mutex;
+    uint32_t last_raw_value;    // Cache for last successful reading
+    float last_angle_degrees;   // Cache for last angle
+    TickType_t last_read_time;  // Time of last successful read
 } pot_handle_t;
 
 esp_err_t pot_init(pot_handle_t *handle, const pot_config_t *config);
 
 esp_err_t pot_deinit(pot_handle_t *handle);
 
-float pot_get_angle_degrees(pot_handle_t *handle);
+esp_err_t pot_get_angle_degrees(pot_handle_t *handle, float *angle_degrees);
 
 uint32_t pot_get_raw_value(pot_handle_t *handle);
 

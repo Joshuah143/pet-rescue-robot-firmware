@@ -32,7 +32,7 @@ void app_main(void) {
         .gpio_pin = GPIO_NUM_13,
         .adc_unit = ADC_UNIT_2,
         .adc_channel = ADC_CHANNEL_4, 
-        .max_angle_degrees = 260       // Assuming 270° pot
+        .max_angle_degrees = 330
     };
     static pot_handle_t pot_handle;
     esp_err_t pot_init_result = pot_init(&pot_handle, &pot_config);
@@ -42,7 +42,8 @@ void app_main(void) {
     }
     // Keep app_main running and monitor sensors
     uint32_t last_count = 0;
-    uint32_t loop_count = 0;
+    float angle; 
+
     while (1) {
         // Check encoder
         uint32_t current_count = encoder_get_interrupt_count(&encoder_handle);
@@ -53,14 +54,13 @@ void app_main(void) {
             last_count = current_count;
         }
         
-        if (loop_count % 10 == 0) {
-            float angle = pot_get_angle_degrees(&pot_handle);
-            uint32_t raw = pot_get_raw_value(&pot_handle);
-            ESP_LOGI(TAG, "Pot: angle=%.1f°, raw=%lu", 
-                     angle, raw);
-        }
         
-        loop_count++;
+        pot_get_angle_degrees(&pot_handle, &angle);
+        uint32_t raw = pot_get_raw_value(&pot_handle);
+        ESP_LOGI(TAG, "Pot: angle=%.1f°, raw=%lu", 
+                    angle, raw);
+        
+        
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
