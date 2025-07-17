@@ -31,14 +31,14 @@ ir_sensor_t line_follow_1_ir = {.name = "line_follow_1", /* tag that appears in 
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
     .analog_ch = ADC_CHANNEL_0,                         /* GPIO25 -> CH8                 */
     .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
-    .atten = ADC_ATTEN_DB_12,                            /* full 0-3.3 V scale            */
+    .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
     .v_white_mv = 100};
 ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
     .analog_ch = ADC_CHANNEL_3,                         /* GPIO26 -> CH9                 */
     .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
-    .atten = ADC_ATTEN_DB_12,                            /* full 0-3.3 V scale            */
+    .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
     .v_white_mv = 100};
 
