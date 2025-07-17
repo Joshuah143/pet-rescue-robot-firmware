@@ -21,7 +21,6 @@
 #include "pot.h"
 #include "serial_protocol.h"
 #include "adc_manager.h"
-#include "esp_log.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 1
