@@ -31,6 +31,7 @@ esp_err_t cont_servo_init(const cont_servo_config_t *cfg, cont_servo_handle_t *o
         .freq_hz          = cont_PWM_FREQ_HZ,
         .clk_cfg          = LEDC_AUTO_CLK,
     };
+    ESP_LOGI(TAG, "Continuous Motor State: On");
     ESP_RETURN_ON_ERROR(ledc_timer_config(&tcfg), TAG, "timer");
 
     /* LEDC channel */
@@ -64,23 +65,18 @@ esp_err_t cont_servo_set(cont_servo_handle_t h, uint16_t us)
         ledc_set_duty(LEDC_LOW_SPEED_MODE, h->cfg.channel, duty),
         TAG, "set duty");
 
-    ESP_LOGI(TAG, "Continuous Motor State: On");
-
     return ledc_update_duty(LEDC_LOW_SPEED_MODE, h->cfg.channel);
 }
 
 esp_err_t cont_servo_set_CW(cont_servo_handle_t h)
 {
-    ESP_LOGI(TAG, "Continuous Motor State: CW");
     return cont_servo_set(h, 700);
 }
 
 esp_err_t cont_servo_set_CCW(cont_servo_handle_t h){
-    ESP_LOGI(TAG, "Continuous Motor State: CCW");
     return cont_servo_set(h, 2300);
 }
 
 esp_err_t cont_servo_set_stop(cont_servo_handle_t h){
-    ESP_LOGI(TAG, "Continuous Motor State: stop");
     return cont_servo_set(h, 0);
 }

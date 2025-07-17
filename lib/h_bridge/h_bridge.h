@@ -40,6 +40,8 @@ typedef struct {
     dual_h_bridge_config_t config; /**< Configuration parameters */
     bool initialized;              /**< Whether this instance is initialized */
     SemaphoreHandle_t mutex;       /**< Mutex for thread-safe LEDC operations */
+    float last_left_speed;         /**< Last commanded left motor speed (-1.0 to 1.0) */
+    float last_right_speed;        /**< Last commanded right motor speed (-1.0 to 1.0) */
 } h_bridge_handle_t;
 
 /**
@@ -80,4 +82,13 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
  */
 esp_err_t h_bridge_deinit(h_bridge_handle_t *handle);
 
+/**
+ * @brief Get the last commanded motor speeds
+ *
+ * @param handle Pointer to the H-bridge handle
+ * @param left Output pointer to receive last left motor speed
+ * @param right Output pointer to receive last right motor speed
+ * @return esp_err_t ESP_OK on success, error code otherwise
+ */
+esp_err_t h_bridge_get_last_speeds(h_bridge_handle_t *handle, float *left, float *right);
 #endif // H_BRIDGE_H

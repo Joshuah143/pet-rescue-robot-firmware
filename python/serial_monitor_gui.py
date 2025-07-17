@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""
+ESP32 Robot Control GUI - Serial Interface
+Replaces the web interface with a native macOS application
+"""
+
+import tkinter as tk
+from tkinter import ttk, scrolledtext
+import serial
+import serial.tools.list_ports
+import json
+import threading
+import queue
+import time
+class RobotControlGUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("ESP32 Robot Control - Serial Interface")
+        self.root.geometry("1000x800")
+        
+        self.serial_port = None
+        self.serial_thread = None
+        self.running = False
+        self.rx_queue = queue.Queue()
+        
+        # Current values
+        self.telemetry_data = {}
+        
+        self.create_widgets()
+        self.update_serial_ports()
+        self.process_rx_queue()
+    
+    def create_widgets(self):
+        # Connection frame
+        conn_frame = ttk.LabelFrame(self.root, text="Connection", padding=10)
+        conn_frame.grid(row=0, column=0, columnspan=2, sticky="ew", padx=10, pady=5)
+        
+        ttk.Label(conn_frame, text="Port:").grid(row=0, column=0, sticky="w")
+        self.port_var = tk.StringVar()
+        self.port_combo = ttk.Combobox(conn_frame, textvariable=self.port_var, width=30)
+        self.port_combo.grid(row=0, column=1, padx=5)
+        
+        self.refresh_btn = ttk.Button(conn_frame, text="Refresh", command=self.update_serial_ports)
+        self.refresh_btn.grid(row=0, column=2, padx=5)
+        
+        self.connect_btn = ttk.Button(conn_frame, text="Connect", command=self.toggle_connection)
+        self.connect_btn.grid(row=0, column=3, padx=5)
+        
+        self.status_label = ttk.Label(conn_frame, text="Disconnected", foreground="red")
+        self.status_label.grid(row=0, column=4, padx=20)
+        
+        # Control frame
+        control_frame = ttk.LabelFrame(self.root, text="Motor Control", padding=10)
+        control_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=5)
+        
+        # Speed/Direction controls
+        ttk.Label(control_frame, text="Speed:").grid(row=0, column=0, sticky="w")
+        self.speed_var = tk.DoubleVar(value=0)
+        self.speed_scale = ttk.Scale(control_frame, from_=-100, to=100, variable=self.speed_var,
+                                    command=self.on_control_change, orient="horizontal", length=200)
+        self.speed_scale.grid(row=0, column=1, padx=5)
+        self.speed_label = ttk.Label(control_frame, text="0")
+        self.speed_label.grid(row=0, column=2)
+        
+        ttk.Label(control_frame, text="Direction:").grid(row=1, column=0, sticky="w")
+        self.direction_var = tk.DoubleVar(value=0)
+        self.direction_scale = ttk.Scale(control_frame, from_=-100, to=100, variable=self.direction_var,
+                                        command=self.on_control_change, orient="horizontal", length=200)
+        self.direction_scale.grid(row=1, column=1, padx=5)
+        self.direction_label = ttk.Label(control_frame, text="0")
+        self.direction_label.grid(row=1, column=2)
+        
+        # Arm control
+        ttk.Label(control_frame, text="Arm Angle:").grid(row=2, column=0, sticky="w")
+        self.arm_angle_var = tk.DoubleVar(value=0)
+        self.arm_angle_scale = ttk.Scale(control_frame, from_=-130, to=130, variable=self.arm_angle_var,
+                                        command=self.on_control_change, orient="horizontal", length=200)
+        self.arm_angle_scale.grid(row=2, column=1, padx=5)
+        self.arm_angle_label = ttk.Label(control_frame, text="0°")
+        self.arm_angle_label.grid(row=2, column=2)
+        
+        # PID frame
+        pid_frame = ttk.LabelFrame(self.root, text="PID Parameters", padding=10)
+        pid_frame.grid(row=1, column=1, sticky="nsew", padx=10, pady=5)
+        
+        # PID controls
+        ttk.Label(pid_frame, text="Kp:").grid(row=0, column=0, sticky="w")
+        self.kp_var = tk.DoubleVar(value=0.02)
+        self.kp_entry = ttk.Entry(pid_frame, textvariable=self.kp_var, width=10)
+        self.kp_entry.grid(row=0, column=1, padx=5)
+        
+        ttk.Label(pid_frame, text="Ki:").grid(row=1, column=0, sticky="w")
+        self.ki_var = tk.DoubleVar(value=0.0)
+        self.ki_entry = ttk.Entry(pid_frame, textvariable=self.ki_var, width=10)
+        self.ki_entry.grid(row=1, column=1, padx=5)
+        
+        ttk.Label(pid_frame, text="Kd:").grid(row=2, column=0, sticky="w")
+        self.kd_var = tk.DoubleVar(value=0.0)
+        self.kd_entry = ttk.Entry(pid_frame, textvariable=self.kd_var, width=10)
+        self.kd_entry.grid(row=2, column=1, padx=5)
+        
+        self.pid_update_btn = ttk.Button(pid_frame, text="Update PID", command=self.update_pid)
+        self.pid_update_btn.grid(row=3, column=0, columnspan=2, pady=10)
+        
+        # Telemetry frame
+        telem_frame = ttk.LabelFrame(self.root, text="Telemetry", padding=10)
+        telem_frame.grid(row=2, column=0, columnspan=2, sticky="nsew", padx=10, pady=5)
+        
+        # Create telemetry display
+        self.telem_tree = ttk.Treeview(telem_frame, columns=("value",), height=10)
+        self.telem_tree.heading("#0", text="Parameter")
+        self.telem_tree.heading("value", text="Value")
+        self.telem_tree.grid(row=0, column=0, sticky="nsew")
+        
+        # Scrollbar for telemetry
+        telem_scroll = ttk.Scrollbar(telem_frame, orient="vertical", command=self.telem_tree.yview)
+        telem_scroll.grid(row=0, column=1, sticky="ns")
+        self.telem_tree.configure(yscrollcommand=telem_scroll.set)
+        
+        # Log frame
+        log_frame = ttk.LabelFrame(self.root, text="Serial Log", padding=10)
+        log_frame.grid(row=3, column=0, columnspan=2, sticky="nsew", padx=10, pady=5)
+        
+        self.log_text = scrolledtext.ScrolledText(log_frame, height=10, wrap=tk.WORD)
+        self.log_text.grid(row=0, column=0, sticky="nsew")
+        
+        # Configure grid weights
+        self.root.columnconfigure(0, weight=1)
+        self.root.columnconfigure(1, weight=1)
+        self.root.rowconfigure(2, weight=1)
+        self.root.rowconfigure(3, weight=1)
+        telem_frame.columnconfigure(0, weight=1)
+        log_frame.columnconfigure(0, weight=1)
+    
+    def update_serial_ports(self):
+        """Update available serial ports"""
+        ports = [port.device for port in serial.tools.list_ports.comports()]
+        self.port_combo['values'] = ports
+        if ports and not self.port_var.get():
+            self.port_var.set(ports[0])
+    
+    def toggle_connection(self):
+        """Connect or disconnect serial port"""
+        if not self.running:
+            try:
+                port = self.port_var.get()
+                self.serial_port = serial.Serial(port, 115200, timeout=0.1)
+                self.running = True
+                self.serial_thread = threading.Thread(target=self.serial_rx_thread, daemon=True)
+                self.serial_thread.start()
+                self.connect_btn.config(text="Disconnect")
+                self.status_label.config(text="Connected", foreground="green")
+                self.log("Connected to " + port)
+            except Exception as e:
+                self.log(f"Connection error: {e}")
+        else:
+            self.running = False
+            if self.serial_port:
+                self.serial_port.close()
+            self.connect_btn.config(text="Connect")
+            self.status_label.config(text="Disconnected", foreground="red")
+            self.log("Disconnected")
+    
+    def serial_rx_thread(self):
+        """Receive thread for serial data"""
+        buffer = ""
+        while self.running:
+            try:
+                if self.serial_port and self.serial_port.in_waiting:
+                    data = self.serial_port.read(self.serial_port.in_waiting)
+                    buffer += data.decode('utf-8', errors='ignore')
+                    
+                    # First check for JSON with markers
+                    while '*** JSON START ***' in buffer and '*** JSON END ***' in buffer:
+                        start_idx = buffer.find('*** JSON START ***')
+                        end_idx = buffer.find('*** JSON END ***', start_idx)
+                        
+                        if start_idx != -1 and end_idx != -1:
+                            # Extract JSON between markers
+                            json_start = start_idx + len('*** JSON START ***\n')
+                            json_data = buffer[json_start:end_idx].strip()
+                            
+                            # Put JSON in queue
+                            if json_data:
+                                try:
+                                    json.loads(json_data)  # Validate JSON
+                                    self.rx_queue.put(json_data)
+                                except json.JSONDecodeError:
+                                    pass
+                            
+                            # Remove processed data from buffer including markers
+                            buffer = buffer[end_idx + len('*** JSON END ***\n'):]
+                        else:
+                            break
+                    
+                    # Process remaining lines for logs
+                    lines = buffer.split('\n')
+                    for line in lines[:-1]:  # Process all complete lines except the last
+                        line = line.strip()
+                        if not line:
+                            continue
+                            
+                        # Skip JSON markers in log
+                        if '*** JSON START ***' in line or '*** JSON END ***' in line:
+                            continue
+                            
+                        # Check if it's a plain JSON message (starts with { and ends with })
+                        if line.startswith('{') and line.endswith('}'):
+                            try:
+                                # Validate it's proper JSON
+                                json.loads(line)
+                                self.rx_queue.put(line)
+                                # Don't log JSON to avoid clutter
+                            except json.JSONDecodeError:
+                                # Not valid JSON, treat as log
+                                self.log(line)
+                        else:
+                            # Regular log message
+                            self.log(line)
+                    
+                    buffer = lines[-1]  # Keep incomplete last line
+                    
+                    # Keep only last 5000 chars to prevent memory issues
+                    if len(buffer) > 5000:
+                        buffer = buffer[-5000:]
+            except Exception as e:
+                self.log(f"RX error: {e}")
+                time.sleep(0.1)
+    
+    def process_rx_queue(self):
+        """Process received messages"""
+        try:
+            while not self.rx_queue.empty():
+                frame = self.rx_queue.get_nowait()
+                try:
+                    msg = json.loads(frame)
+                    self.handle_message(msg)
+                    # Don't log telemetry updates to reduce clutter
+                except json.JSONDecodeError as e:
+                    self.log(f"JSON decode error: {e}")
+                    # Only log first 100 chars of invalid JSON
+                    self.log(f"Invalid JSON: {frame[:100]}..." if len(frame) > 100 else f"Invalid JSON: {frame}")
+        except:
+            pass
+        
+        self.root.after(50, self.process_rx_queue)
+    
+    def handle_message(self, msg):
+        """Handle received message"""
+        msg_type = msg.get('msg_type', 0)
+        
+        if msg_type == 1:  # Telemetry
+            # The telemetry data comes from the ESP32 in a different structure
+            # Check both direct telemetry and nested data structures
+            if 'telemetry' in msg:
+                self.update_telemetry(msg['telemetry'])
+            elif 'data' in msg:
+                # Handle nested data structure
+                data = msg['data']
+                if 'telemetry' in data:
+                    self.update_telemetry(data['telemetry'])
+                if 'config_options' in data:
+                    self.update_config(data['config_options'])
+            
+            # Also check for telemetry at root level
+            telemetry_keys = ['left_motor_actual', 'right_motor_actual', 'sensor1_mv', 
+                             'sensor2_mv', 'arm_current_angle', 'arm_target_angle']
+            if any(key in msg for key in telemetry_keys):
+                self.update_telemetry(msg)
+                
+            if 'config_options' in msg:
+                self.update_config(msg['config_options'])
+        elif msg_type == 4:  # ACK
+            self.log(f"ACK received for type {msg.get('ack_type', 'unknown')}")
+        elif msg_type == 5:  # Error
+            self.log(f"Error: {msg.get('error', 'Unknown error')}")
+    
+    def update_telemetry(self, data):
+        """Update telemetry display"""
+        # Clear existing items
+        for item in self.telem_tree.get_children():
+            self.telem_tree.delete(item)
+        
+        # Add new data
+        for key, value in data.items():
+            if isinstance(value, float):
+                display_value = f"{value:.2f}"
+            else:
+                display_value = str(value)
+            self.telem_tree.insert("", "end", text=key, values=(display_value,))
+        
+        # Force GUI update
+        self.telem_tree.update_idletasks()
+    
+    def update_config(self, config):
+        """Update configuration display"""
+        if 'drive_kp' in config:
+            self.kp_var.set(config['drive_kp'])
+        if 'drive_ki' in config:
+            self.ki_var.set(config['drive_ki'])
+        if 'drive_kd' in config:
+            self.kd_var.set(config['drive_kd'])
+    
+    def on_control_change(self, value):
+        """Handle control slider changes"""
+        self.speed_label.config(text=f"{self.speed_var.get():.1f}")
+        self.direction_label.config(text=f"{self.direction_var.get():.1f}")
+        self.arm_angle_label.config(text=f"{self.arm_angle_var.get():.1f}°")
+        
+        # Send control message
+        self.send_control_message()
+    
+    def send_control_message(self):
+        """Send control parameters to ESP32"""
+        if not self.running or not self.serial_port:
+            return
+        
+        msg = {
+            "type": "control",
+            "magnitude": self.speed_var.get() / 100.0,  # Normalize to -1 to 1
+            "direction": self.direction_var.get() / 100.0,
+            "arm_target_angle": self.arm_angle_var.get()
+        }
+        
+        self.send_message(msg)
+    
+    def update_pid(self):
+        """Send PID parameters update"""
+        if not self.running or not self.serial_port:
+            return
+        
+        msg = {
+            "type": "pid_params",
+            "kp": self.kp_var.get(),
+            "ki": self.ki_var.get(),
+            "kd": self.kd_var.get()
+        }
+        
+        self.send_message(msg)
+        self.log("PID parameters sent")
+    
+    def send_message(self, msg):
+        """Send message to ESP32"""
+        try:
+            json_str = json.dumps(msg)
+            # Simple format: just send JSON followed by newline
+            self.serial_port.write((json_str + '\n').encode('utf-8'))
+        except Exception as e:
+            self.log(f"Send error: {e}")
+    
+    def log(self, message):
+        """Add message to log"""
+        timestamp = time.strftime("%H:%M:%S")
+        self.log_text.insert(tk.END, f"[{timestamp}] {message}\n")
+        self.log_text.see(tk.END)
+
+def main():
+    root = tk.Tk()
+    app = RobotControlGUI(root)
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
