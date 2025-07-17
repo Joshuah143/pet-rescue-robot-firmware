@@ -7,7 +7,7 @@
 
 typedef struct cont_servo_t {
     cont_servo_config_t cfg;
-    uint32_t             max_duty; // (2^res)-1
+    uint32_t            max_duty; // (2^res)-1
 } cont_servo_t;
 
 /* Internal helpers */
