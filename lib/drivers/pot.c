@@ -7,7 +7,7 @@
 
 static const char *TAG = "pot";
 
-#define POT_ADC_ATTENUATION     ADC_ATTEN_DB_12  // For 0-3.3V range
+#define POT_ADC_ATTENUATION     ADC_ATTEN_DB_11  // For 0-3.3V range
 
 esp_err_t pot_init(pot_handle_t *handle, const pot_config_t *config) {
     if (handle == NULL || config == NULL) {
