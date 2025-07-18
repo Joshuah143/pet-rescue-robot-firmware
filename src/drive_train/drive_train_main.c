@@ -16,21 +16,21 @@
 #include "serial_protocol.h"
 
 #define BLINKY_PIN 2
-#define ENABLE_WIFI 0  // Disabled to use ADC2
+#define ENABLE_WIFI 0 // Disabled to use ADC2
 #define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
 
 ir_sensor_t line_follow_1_ir = {.name = "line_follow_1", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC1_CHANNEL_0,                         /* GPIO25 -> CH8                 */
+    .analog_ch = ADC_CHANNEL_0,                         /* GPIO25 -> CH8                 */
     .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
     .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
     .v_white_mv = 100};
 ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC1_CHANNEL_3,                         /* GPIO26 -> CH9                 */
+    .analog_ch = ADC_CHANNEL_3,                         /* GPIO26 -> CH9                 */
     .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
     .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
@@ -263,6 +263,22 @@ void app_main(void) {
     // Initialize IR sensors
     ir_sensor_init(&line_follow_1_ir);
     ir_sensor_init(&line_follow_2_ir);
+}
+
+/* ----- Helper functions (this shouldnt be nessisary, if you have time refactor this file) ----- */
+
+// Helper to get line following IR1's voltage reading
+float read_IR1_line_following(void)
+{
+    ir_sensor_read(&line_follow_1_ir);
+    return ir_sensor_get_mv(&line_follow_1_ir);
+}
+
+// Helper to get line following IR2's voltage reading
+float read_IR2_line_following(void)
+{
+    ir_sensor_read(&line_follow_2_ir);
+    return ir_sensor_get_mv(&line_follow_2_ir);
 }
 
 #endif // DRIVE_TRAIN
