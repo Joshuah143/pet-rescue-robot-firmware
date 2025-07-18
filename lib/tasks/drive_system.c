@@ -4,6 +4,21 @@
 #include "h_bridge.h"
 #include "pid.h"
 
+typedef enum {
+    ON_LINE_STATE,
+    LEFT_LINE_STATE,
+    RIGHT_LINE_STATE,
+    LEFT_HOLYFUCK_LINE_STATE,
+    RIGHT_HOLYFUCK_LINE_STATE
+} line_follow_state_t;
+
+// Line Following Thresholds (tune these experimentally)
+const float LEFT_ON_THRESH = 5.0f;
+const float RIGHT_ON_THRESH = -5.0f;
+const float LEFT_OFF_THRESH = 10.0f;
+const float RIGHT_OFF_THRESH = -10.0f;
+const float SETPOINT = 0.0f;
+
 // Type definitions
 typedef float (*sensor_input_fn)(void);
 typedef struct {
@@ -19,24 +34,56 @@ static const char *TAG = "drive_system";
 
 static drive_system_params_t drive_params;
 
+// TODO: refactor line following -> pass phototransistor voltage values to this 
+// function -> if state = left_line && both sensors start reading white values then go to left_HOLYFUCK_line state
 static void line_following_task(void *pvParameters) {
     ESP_LOGI(TAG, "Line following task started");
 
-    const float SETPOINT = 0.0f; // Center of line
     TickType_t last_wake_time = xTaskGetTickCount();
 
     while (1) {
-
         float line_position = drive_params.get_line_position();
-
+        float magnitude = *drive_params.magnitude;
+        
         // Compute PID output for direction control
         float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
 
+        line_follow_state_t state;
+
+        if (line_position > RIGHT_ON_THRESH && line_position < LEFT_ON_THRESH)
+        {
+            state = ON_LINE_STATE;
+        }
+        else if (line_position >= LEFT_ON_THRESH && line_position < LEFT_OFF_THRESH)
+        {
+            state = LEFT_LINE_STATE;
+            magnitude *= 0.8f; // Small slow down (tune as needed)
+        }
+        else if (line_position <= RIGHT_ON_THRESH && line_position > RIGHT_OFF_THRESH)
+        {
+            state = RIGHT_LINE_STATE;
+            magnitude *= 0.8f; // Small slow down (tune as needed)
+        }
+        else if (line_position >= LEFT_OFF_THRESH)
+        {
+            state = LEFT_HOLYFUCK_LINE_STATE;
+            magnitude = 0.0f; // Stop forward motion
+        }
+        else if (line_position <= RIGHT_OFF_THRESH)
+        {
+            state = RIGHT_HOLYFUCK_LINE_STATE;
+            magnitude = 0.0f; // Stop forward motion
+        }
+        else
+        {
+            state = ON_LINE_STATE;
+        }
+
         ESP_LOGI(TAG, "Line position: %f, direction: %f, mag: %f", line_position, direction,
-            *drive_params.magnitude);
+            magnitude);
 
-        set_motor_control(drive_params.motors, *drive_params.magnitude, direction);
-
+        set_motor_control(drive_params.motors, magnitude, direction);
+        
         // Wait for next sample period
         vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(drive_params.sample_period_ms));
     }
