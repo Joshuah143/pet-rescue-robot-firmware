@@ -3,11 +3,11 @@
 //
 #ifdef THROWING_ARM
 
+#include "blinky.h"
+#include "encoder.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "blinky.h"
-#include "encoder.h"
 #include "pot.h"
 #include <inttypes.h>
 
@@ -25,15 +25,13 @@ void app_main(void) {
     };
     static encoder_handle_t encoder_handle;
     encoder_init(&encoder_handle, &encoder_config);
-    
+
     // Initialize potentiometer on GPIO13
     ESP_LOGI(TAG, "About to initialize potentiometer");
-    pot_config_t pot_config = {
-        .gpio_pin = GPIO_NUM_13,
+    pot_config_t pot_config = {.gpio_pin = GPIO_NUM_13,
         .adc_unit = ADC_UNIT_2,
-        .adc_channel = ADC_CHANNEL_4, 
-        .max_angle_degrees = 330
-    };
+        .adc_channel = ADC_CHANNEL_4,
+        .max_angle_degrees = 330};
     static pot_handle_t pot_handle;
     esp_err_t pot_init_result = pot_init(&pot_handle, &pot_config);
     if (pot_init_result != ESP_OK) {
@@ -42,25 +40,23 @@ void app_main(void) {
     }
     // Keep app_main running and monitor sensors
     uint32_t last_count = 0;
-    float angle; 
+    float angle;
 
     while (1) {
         // Check encoder
         uint32_t current_count = encoder_get_interrupt_count(&encoder_handle);
         if (current_count != last_count) {
             encoder_state_t state = encoder_get_state(&encoder_handle);
-            ESP_LOGI(TAG, "Encoder interrupts: %lu, state: %d, position: %ld, invalid: %lu", 
-                     current_count, state, encoder_get_position_degrees(&encoder_handle), encoder_handle.invalid_transitions);
+            ESP_LOGI(TAG, "Encoder interrupts: %lu, state: %d, position: %ld, invalid: %lu",
+                current_count, state, encoder_get_position_degrees(&encoder_handle),
+                encoder_handle.invalid_transitions);
             last_count = current_count;
         }
-        
-        
+
         pot_get_angle_degrees(&pot_handle, &angle);
         uint32_t raw = pot_get_raw_value(&pot_handle);
-        ESP_LOGI(TAG, "Pot: angle=%.1f°, raw=%lu", 
-                    angle, raw);
-        
-        
+        ESP_LOGI(TAG, "Pot: angle=%.1f°, raw=%lu", angle, raw);
+
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }

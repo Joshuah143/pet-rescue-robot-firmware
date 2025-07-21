@@ -188,8 +188,6 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
     ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_b_fwd_pwm_channel);
     ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_b_rev_pwm_channel);
 
-    ESP_LOGI(TAG, "Motor control set - Left: %.2f, Right: %.2f", left_motor_speed, right_motor_speed);
-
     // Release mutex
     xSemaphoreGive(handle->mutex);
     return ESP_OK;
@@ -254,5 +252,226 @@ esp_err_t h_bridge_get_last_speeds(h_bridge_handle_t *handle, float *left, float
         *right = handle->last_right_speed;
     }
     xSemaphoreGive(handle->mutex);
+    return ESP_OK;
+}
+
+/**
+ * @brief Control a single motor using the H-bridge
+ *
+ * This function is designed for controlling a single DC motor where only
+ * motor A channels are used. Perfect for vertical lift mechanisms.
+ *
+ * @param handle Pointer to the H-bridge handle
+ * @param speed Motor speed (-1.0 to 1.0)
+ *              - Positive values: forward/up motion
+ *              - Negative values: reverse/down motion
+ *              - 0: stopped
+ * @return esp_err_t ESP_OK on success, error code on failure
+ */
+esp_err_t set_single_motor_control(h_bridge_handle_t *handle, float speed) {
+    if (handle == NULL || !handle->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    // Clamp speed to valid range [-1.0, 1.0]
+    speed = fmaxf(-1.0f, fminf(1.0f, speed));
+
+    ESP_LOGD(TAG, "Single motor control - Speed: %.2f", speed);
+
+    // Compensate for rise time
+    if (handle->config.pwm_rise_time > 0.0f) {
+        float rise_compensation = handle->config.pwm_rise_time * handle->config.motor_pwm_freq;
+        if (speed > 0.0f) {
+            speed = fminf(1.0f, speed + rise_compensation);
+        } else if (speed < 0.0f) {
+            speed = fmaxf(-1.0f, speed - rise_compensation);
+        }
+    }
+
+    // Take mutex for thread-safe LEDC operations
+    if (xSemaphoreTake(handle->mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        ESP_LOGI(TAG, "Failed to take mutex for motor");
+        return ESP_ERR_TIMEOUT;
+    }
+
+    // Set motor A only (using it as the single motor)
+    if (speed > 0.0f) {
+        // Motor forward
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel,
+            (uint32_t)(speed * 1023));
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel, 0);
+    } else if (speed < 0.0f) {
+        // Motor reverse
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel,
+            (uint32_t)(-speed * 1023));
+    } else {
+        // Stop motor
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel, 0);
+    }
+
+    // Update the channels
+    ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_a_fwd_pwm_channel);
+    ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_a_rev_pwm_channel);
+
+    // Release mutex
+    xSemaphoreGive(handle->mutex);
+    return ESP_OK;
+}
+
+esp_err_t single_h_bridge_init(
+    single_h_bridge_handle_t *handle, const single_h_bridge_config_t *config) {
+    if (handle == NULL || config == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    // Copy config to handle
+    handle->config = *config;
+    handle->initialized = false;
+
+    // Create mutex for thread-safe LEDC operations
+    handle->mutex = xSemaphoreCreateMutex();
+    if (handle->mutex == NULL) {
+        ESP_LOGE(TAG, "Failed to create mutex");
+        return ESP_ERR_NO_MEM;
+    }
+
+    // Configure LEDC timer
+    ledc_timer_config_t ledc_timer = {.speed_mode = config->ledc_speed_mode,
+        .duty_resolution = LEDC_TIMER_10_BIT,
+        .timer_num = config->ledc_timer_number,
+        .freq_hz = config->motor_pwm_freq,
+        .clk_cfg = LEDC_AUTO_CLK};
+
+    esp_err_t ret = ledc_timer_config(&ledc_timer);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to configure LEDC timer: %s", esp_err_to_name(ret));
+        vSemaphoreDelete(handle->mutex);
+        return ret;
+    }
+
+    // Configure forward channel
+    ledc_channel_config_t ledc_channel_fwd = {.gpio_num = config->motor_fwd_pwm_pin,
+        .speed_mode = config->ledc_speed_mode,
+        .channel = config->motor_fwd_pwm_channel,
+        .intr_type = LEDC_INTR_DISABLE,
+        .timer_sel = config->ledc_timer_number,
+        .duty = 0};
+    ret = ledc_channel_config(&ledc_channel_fwd);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to configure forward channel: %s", esp_err_to_name(ret));
+        vSemaphoreDelete(handle->mutex);
+        return ret;
+    }
+
+    // Configure reverse channel
+    ledc_channel_config_t ledc_channel_rev = {.gpio_num = config->motor_rev_pwm_pin,
+        .speed_mode = config->ledc_speed_mode,
+        .channel = config->motor_rev_pwm_channel,
+        .intr_type = LEDC_INTR_DISABLE,
+        .timer_sel = config->ledc_timer_number,
+        .duty = 0};
+    ret = ledc_channel_config(&ledc_channel_rev);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to configure reverse channel: %s", esp_err_to_name(ret));
+        vSemaphoreDelete(handle->mutex);
+        return ret;
+    }
+
+    handle->initialized = true;
+    handle->last_speed = 0.0f;
+
+    ESP_LOGI(TAG, "Single H-bridge initialized on pins %d (fwd) and %d (rev)",
+        config->motor_fwd_pwm_pin, config->motor_rev_pwm_pin);
+
+    return ESP_OK;
+}
+
+esp_err_t single_h_bridge_set_speed(single_h_bridge_handle_t *handle, float speed) {
+    if (handle == NULL || !handle->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    // Clamp speed to valid range [-1.0, 1.0]
+    speed = fmaxf(-1.0f, fminf(1.0f, speed));
+
+    ESP_LOGD(TAG, "Single motor control - Speed: %.2f", speed);
+
+    // Compensate for rise time
+    if (handle->config.pwm_rise_time > 0.0f) {
+        float rise_compensation = handle->config.pwm_rise_time * handle->config.motor_pwm_freq;
+        if (speed > 0.0f) {
+            speed = fminf(1.0f, speed + rise_compensation);
+        } else if (speed < 0.0f) {
+            speed = fmaxf(-1.0f, speed - rise_compensation);
+        }
+    }
+
+    // Take mutex for thread-safe LEDC operations
+    if (xSemaphoreTake(handle->mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        ESP_LOGE(TAG, "Failed to take mutex");
+        return ESP_ERR_TIMEOUT;
+    }
+
+    // Record the last commanded speed
+    handle->last_speed = speed;
+
+    // Set motor direction and speed
+    if (speed > 0.0f) {
+        // Forward motion
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_fwd_pwm_channel,
+            (uint32_t)(speed * 1023));
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_rev_pwm_channel, 0);
+    } else if (speed < 0.0f) {
+        // Reverse motion
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_fwd_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_rev_pwm_channel,
+            (uint32_t)(-speed * 1023));
+    } else {
+        // Stop motor
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_fwd_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_rev_pwm_channel, 0);
+    }
+
+    // Update both channels
+    ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_fwd_pwm_channel);
+    ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_rev_pwm_channel);
+
+    ESP_LOGD(TAG, "Single motor speed set to %.2f", speed);
+
+    // Release mutex
+    xSemaphoreGive(handle->mutex);
+    return ESP_OK;
+}
+
+esp_err_t single_h_bridge_deinit(single_h_bridge_handle_t *handle) {
+    if (handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (handle->initialized) {
+        if (xSemaphoreTake(handle->mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+            ESP_LOGE(TAG, "Failed to take mutex");
+            return ESP_ERR_TIMEOUT;
+        }
+
+        // Stop motor before cleanup
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_fwd_pwm_channel, 0);
+        ledc_set_duty(handle->config.ledc_speed_mode, handle->config.motor_rev_pwm_channel, 0);
+        ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_fwd_pwm_channel);
+        ledc_update_duty(handle->config.ledc_speed_mode, handle->config.motor_rev_pwm_channel);
+
+        handle->initialized = false;
+        xSemaphoreGive(handle->mutex);
+    }
+
+    // Delete mutex if it exists
+    if (handle->mutex != NULL) {
+        vSemaphoreDelete(handle->mutex);
+        handle->mutex = NULL;
+    }
+
+    ESP_LOGI(TAG, "Single H-bridge deinitialized");
     return ESP_OK;
 }

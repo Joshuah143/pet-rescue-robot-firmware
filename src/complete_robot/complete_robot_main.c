@@ -3,24 +3,26 @@
 //
 #ifdef COMPLETE_ROBOT
 
+#include "esp_adc/adc_oneshot.h"
+#include "esp_err.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "esp_system.h"
-#include "esp_err.h"
-#include "esp_adc/adc_oneshot.h"
 
+#include "adc_manager.h"
 #include "arm_control.h"
 #include "blinky.h"
 #include "cJSON.h"
 #include "cont_servos.h"
 #include "drive_system.h"
+#include "encoder.h"
 #include "h_bridge.h"
 #include "irs.h"
+#include "mg90s_servos.h"
 #include "pid.h"
 #include "pot.h"
 #include "serial_protocol.h"
-#include "adc_manager.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 1
@@ -29,14 +31,14 @@ const char *TAG = "main_drive_train";
 
 ir_sensor_t line_follow_1_ir = {.name = "line_follow_1", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC_CHANNEL_0,                         /* GPIO25 -> CH8                 */
+    .analog_ch = ADC_CHANNEL_0,                          /* GPIO25 -> CH8                 */
     .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
     .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
     .v_white_mv = 100};
 ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in the log   */
     .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC_CHANNEL_3,                         /* GPIO26 -> CH9                 */
+    .analog_ch = ADC_CHANNEL_3,                          /* GPIO26 -> CH9                 */
     .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
     .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
     .v_black_mv = 2500,
@@ -53,7 +55,7 @@ static cont_servo_handle_t arm_servo;
 static pot_handle_t arm_pot;
 static arm_control_target_t arm_target = {
     .target_angle = 0.0f,
-    .deadband = 5.0f
+    .deadband = 2.0f // Reduced from 5.0f for tighter control
 };
 
 // Callback functions for websocket server
@@ -104,15 +106,31 @@ void control_params_task(void *pvParameters) {
 
 #if USE_MANUAL_DRIVE
             // In manual mode, use serial control values
-            float speed = params->magnitude;  // Speed from magnitude slider
-            direction = params->direction;    // Direction from direction slider
+            float speed = params->magnitude; // Speed from magnitude slider
+            direction = params->direction;   // Direction from direction slider
             // Manual control - directly set motor speed and direction from serial
             if (drive_motors.initialized && motor_enable) {
                 set_motor_control(&drive_motors, speed, direction);
             }
-            
+
             // Update arm control target angle in manual mode
             arm_control_set_target(params->arm_target_angle);
+
+            // Update vertical control parameters
+            arm_control_set_vertical_target(params->vertical_target_height);
+            arm_control_set_vertical_duty_cycles(
+                params->vertical_up_duty, params->vertical_down_duty);
+
+            // Check for home vertical request
+            if (params->home_vertical_request) {
+                ESP_LOGI(TAG, "Executing home vertical command");
+                arm_control_home_vertical();
+                params->home_vertical_request = false; // Clear the flag
+            }
+
+            // Update servo angles
+            arm_control_set_claw_servo_angle(params->claw_servo_angle);
+            arm_control_set_extension_servo_angle(params->extension_servo_angle);
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }
@@ -142,13 +160,27 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "sensor1_percentage", line_follow_1_ir.curr_percentage);
         cJSON_AddNumberToObject(telemetry, "sensor2_mv", line_follow_2_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "sensor2_percentage", line_follow_2_ir.curr_percentage);
-        
+
         // Arm control data
         float arm_current_angle = 0.0f;
         float arm_target_angle = 0.0f;
         arm_control_get_status(&arm_current_angle, &arm_target_angle);
         cJSON_AddNumberToObject(telemetry, "arm_current_angle", arm_current_angle);
         cJSON_AddNumberToObject(telemetry, "arm_target_angle", arm_target_angle);
+
+        // Vertical control data
+        float vertical_current_height = 0.0f;
+        float vertical_target_height = 0.0f;
+        arm_control_get_vertical_status(&vertical_current_height, &vertical_target_height);
+        cJSON_AddNumberToObject(telemetry, "vertical_current_height", vertical_current_height);
+        cJSON_AddNumberToObject(telemetry, "vertical_target_height", vertical_target_height);
+
+        // Servo control data
+        float claw_servo_angle = 0.0f;
+        float extension_servo_angle = 0.0f;
+        arm_control_get_servo_angles(&claw_servo_angle, &extension_servo_angle);
+        cJSON_AddNumberToObject(telemetry, "claw_servo_angle", claw_servo_angle);
+        cJSON_AddNumberToObject(telemetry, "extension_servo_angle", extension_servo_angle);
 
         cJSON_AddItemToObject(root, "telemetry", telemetry);
 
@@ -189,11 +221,11 @@ static int custom_log_vprintf(const char *fmt, va_list args) {
 void app_main(void) {
     // Set custom log output to ensure logs don't interfere with serial protocol
     esp_log_set_vprintf(custom_log_vprintf);
-    
+
     // Reduce logging from noisy components
     esp_log_level_set("pot", ESP_LOG_ERROR);
     esp_log_level_set("arm_control", ESP_LOG_WARN);
-    
+
     // Initialize ADC manager first
     ESP_LOGI(TAG, "Initializing ADC manager...");
     esp_err_t adc_ret = adc_manager_init();
@@ -240,26 +272,50 @@ void app_main(void) {
     ESP_LOGI(TAG, "Drive train example running");
 
 #if USE_MANUAL_DRIVE
-    ESP_LOGI(TAG, "Starting in MANUAL DRIVE mode - control via web interface");
+    ESP_LOGI(TAG, "Starting in MANUAL DRIVE mode");
 #else
-    ESP_LOGI(TAG, "Starting in PID CONTROL mode - automatic line following");
+    ESP_LOGI(TAG, "Starting in AUTONOMOUS mode");
 
     PID_Config pid_cfg = {
         .Kp = 0.02f,
         .Ki = 0.0f,
         .Kd = 0.0f,
-        .out_min = -20.0f,
-        .out_max = 20.0f // TODO: TUNE THESE!
+        .out_min = -2.0f, // Limit turn rate
+        .out_max = 2.0f   // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
 
-    esp_err_t drive_ret = drive_system_init(
-        &drive_pid, get_line_position, &drive_motors, &drive_magnitude, &motor_enable,
-        20 // 20ms = 50Hz control loop
-    );
+    // Initialize autonomous control instead of drive system
+    autonomous_config_t auto_config = {.drive_motors = &drive_motors,
+        .line_pid = &drive_pid,
+        .drive_magnitude = &drive_magnitude,
+        .motor_enable = &motor_enable,
+        .get_line_position = get_line_position};
 
-    if (drive_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize drive system");
+    esp_err_t auto_ret = autonomous_control_init(&auto_config);
+    if (auto_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize autonomous control");
+    } else {
+        ESP_LOGI(TAG, "Autonomous control initialized");
+
+        // Example autonomous sequence - customize this!
+        robot_action_t example_sequence[] = {// Follow line for 2 seconds at speed 1.0
+            {.state = STATE_LINE_FOLLOW,
+                .params.line_follow = {.duration_ms = 2000, .magnitude = 1.0f}},
+            // Turn 90 degrees right
+            {.state = STATE_TURN_TO_ANGLE, .params.turn = {.turn_degrees = 90.0f, .speed = 1.0f}},
+            // Move arm to 45 degrees
+            {.state = STATE_MOVE_ARM,
+                .params.arm_move = {.target_angle = 45.0f, .timeout_ms = 3000}},
+            // Wait 1 second
+            {.state = STATE_WAIT, .params.wait = {.wait_time_ms = 1000}},
+            // Follow line for 3 seconds at speed 0.8
+            {.state = STATE_LINE_FOLLOW,
+                .params.line_follow = {.duration_ms = 3000, .magnitude = 0.8f}}};
+
+        // Start the example sequence
+        autonomous_start_sequence(
+            example_sequence, sizeof(example_sequence) / sizeof(robot_action_t));
     }
 #endif // USE_MANUAL_DRIVE
 
@@ -270,41 +326,136 @@ void app_main(void) {
     // Initialize IR sensors
     ir_sensor_init(&line_follow_1_ir);
     ir_sensor_init(&line_follow_2_ir);
-    
+
     // Initialize arm control hardware
     // Configure potentiometer
-    pot_config_t pot_config = {
-        .gpio_pin = GPIO_NUM_25,        // ADC2_CH8
+    pot_config_t pot_config = {.gpio_pin = GPIO_NUM_25, // ADC2_CH8
         .adc_unit = ADC_UNIT_2,
         .adc_channel = ADC_CHANNEL_8,
-        .max_angle_degrees = 330
-    };
-    
+        .max_angle_degrees = 330};
+
     esp_err_t pot_ret = pot_init(&arm_pot, &pot_config);
     if (pot_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize arm potentiometer: %s", esp_err_to_name(pot_ret));
     }
-    
+
     // Configure continuous servo
-    cont_servo_config_t servo_config = {
-        .gpio_num = GPIO_NUM_33,
-        .channel = LEDC_CHANNEL_4,
-        .timer = LEDC_TIMER_1
-    };
-    
-    esp_err_t servo_ret = cont_servo_init(&servo_config, &arm_servo);
-    if (servo_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize arm servo: %s", esp_err_to_name(servo_ret));
+    cont_servo_config_t cont_servo_config = {
+        .gpio_num = GPIO_NUM_32,   // NOTE: 35 cannot be used, 1 is next to it
+        .channel = LEDC_CHANNEL_7, // Use channel 7 to avoid conflicts
+        .timer = LEDC_TIMER_1};
+
+    esp_err_t cont_servo_ret = cont_servo_init(&cont_servo_config, &arm_servo);
+    if (cont_servo_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize arm servo: %s", esp_err_to_name(cont_servo_ret));
     }
-    
-    
+
     esp_err_t arm_ret = arm_control_init(&arm_servo, &arm_pot, &arm_target, 20); // 20ms = 50Hz
     if (arm_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize arm control: %s", esp_err_to_name(arm_ret));
     } else {
         ESP_LOGI(TAG, "Arm control initialized successfully");
     }
-    
+
+    // Initialize vertical control hardware
+    // Configure encoder for vertical position
+    encoder_config_t encoder_config = {
+        .pin_a = GPIO_NUM_9,
+        .pin_b = GPIO_NUM_10,
+        .counts_per_rotation = 100 // Adjust based on your encoder specs
+    };
+
+    static encoder_handle_t vertical_encoder;
+    esp_err_t encoder_ret = encoder_init(&vertical_encoder, &encoder_config);
+    if (encoder_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize vertical encoder: %s", esp_err_to_name(encoder_ret));
+    }
+
+    // Configure single H-bridge for vertical motor
+    single_h_bridge_config_t vertical_h_bridge_config = {
+        .motor_fwd_pwm_pin = GPIO_NUM_14, // Forward pin
+        .motor_rev_pwm_pin = GPIO_NUM_12, // Reverse pin
+        .motor_fwd_pwm_channel = LEDC_CHANNEL_5,
+        .motor_rev_pwm_channel = LEDC_CHANNEL_6,
+        .ledc_speed_mode = LEDC_HIGH_SPEED_MODE,
+        .motor_pwm_freq = 1000,
+        .pwm_rise_time = 0.0f,
+        .ledc_timer_number = LEDC_TIMER_2};
+
+    static single_h_bridge_handle_t vertical_h_bridge;
+    esp_err_t vertical_h_ret = single_h_bridge_init(&vertical_h_bridge, &vertical_h_bridge_config);
+    if (vertical_h_ret != ESP_OK) {
+        ESP_LOGE(
+            TAG, "Failed to initialize vertical H-bridge: %s", esp_err_to_name(vertical_h_ret));
+    }
+
+    // Initialize vertical control with default parameters
+    vertical_control_target_t vertical_target = {
+        .target_height = 0.0f,
+        .deadband = 5.0f,
+        .up_duty_cycle = 1.0f,  // 100% duty cycle for up movement
+        .down_duty_cycle = 1.0f // 100% duty cycle for down movement
+    };
+
+    esp_err_t vertical_ret = arm_control_init_vertical(&vertical_encoder, &vertical_h_bridge,
+        GPIO_NUM_21, // Limit switch pin
+        &vertical_target);
+
+    if (vertical_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize vertical control: %s", esp_err_to_name(vertical_ret));
+    } else {
+        ESP_LOGI(TAG, "Vertical control initialized successfully");
+        // home the vertical axis on startup
+        // arm_control_home_vertical();
+    }
+
+    // Initialize MG90S servos
+    ESP_LOGI(TAG, "Initializing MG90S servos...");
+
+    // Claw servo on GPIO 7
+    mg90s_config_t claw_servo_config = {
+        .gpio_num = GPIO_NUM_7,
+        .gpio_trig_num = GPIO_NUM_MAX,
+        .channel = LEDC_CHANNEL_4,
+        .timer = LEDC_TIMER_1 // Use timer 1 (servos use LEDC_LOW_SPEED_MODE)
+    };
+
+    static mg90s_handle_t claw_servo;
+    esp_err_t claw_ret = mg90s_init(&claw_servo_config, &claw_servo);
+    if (claw_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize claw servo: %s", esp_err_to_name(claw_ret));
+    } else {
+        g_claw_servo_handle = &claw_servo;
+        mg90s_set_angle(&claw_servo, 90.0f); // Center position
+        ESP_LOGI(TAG, "Claw servo initialized on GPIO 7");
+    }
+
+    // Extension servo
+    mg90s_config_t extension_servo_config = {
+        .gpio_num = GPIO_NUM_8,
+        .gpio_trig_num = GPIO_NUM_MAX,
+        .channel = LEDC_CHANNEL_5,
+        .timer = LEDC_TIMER_1 // Same timer as claw servo
+    };
+
+    static mg90s_handle_t extension_servo;
+    esp_err_t extension_ret = mg90s_init(&extension_servo_config, &extension_servo);
+    if (extension_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
+    } else {
+        g_extension_servo_handle = &extension_servo;
+        mg90s_set_angle(&extension_servo, 90.0f); // Center position
+        ESP_LOGI(TAG, "Extension servo initialized on GPIO 18");
+
+        // Test servo movement
+        ESP_LOGI(TAG, "Testing extension servo movement...");
+        vTaskDelay(pdMS_TO_TICKS(500));
+        mg90s_set_angle(&extension_servo, 0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        mg90s_set_angle(&extension_servo, 180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        mg90s_set_angle(&extension_servo, 90.0f);
+    }
 }
 
 #endif // COMPLETE_ROBOT

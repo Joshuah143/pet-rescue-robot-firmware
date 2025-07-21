@@ -13,7 +13,8 @@ typedef struct {
 
 /**
  * Initialize and instance of an ultrasonic sensor.
- * PARAM: Specific configs of an ultrasonic sensor; cfg, & pass and instance of an uninitialized handle; h. 
+ * PARAM: Specific configs of an ultrasonic sensor; cfg, & pass and instance of an uninitialized
+ * handle; h.
  */
 esp_err_t ultrasonic_init(ultrasonic_cfg_t *cfg, ultrasonic_handle_t *h);
 
