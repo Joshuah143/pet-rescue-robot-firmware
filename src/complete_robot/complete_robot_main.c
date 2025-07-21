@@ -445,7 +445,7 @@ void app_main(void) {
     } else {
         g_extension_servo_handle = &extension_servo;
         mg90s_set_angle(&extension_servo, 90.0f); // Center position
-        ESP_LOGI(TAG, "Extension servo initialized on GPIO 18");
+        ESP_LOGI(TAG, "Extension servo initialized on GPIO 8");
 
         // Test servo movement
         ESP_LOGI(TAG, "Testing extension servo movement...");
