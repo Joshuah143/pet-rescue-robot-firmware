@@ -68,10 +68,10 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
         .duty = 0};
     ledc_channel_config(&ledc_channel_b_rev);
 
-    handle->initialized = true;
-    /* initialize last commanded speeds */
     handle->last_left_speed = 0.0f;
     handle->last_right_speed = 0.0f;
+
+    handle->initialized = true;
     return ESP_OK;
 }
 
@@ -95,18 +95,13 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
     // Standard differential steering algorithm
     // Left motor = speed + direction
     // Right motor = speed - direction
-    // This assumes motors are mounted in the same orientation
 
-    float left_motor_speed = speed + (direction * 0.5f); // Scale direction effect
-    float right_motor_speed = speed - (direction * 0.5f);
+    float left_motor_speed = speed + direction; 
+    float right_motor_speed = speed - direction;
 
-    // Clamp values to valid range [-1.0, 1.0]
-    left_motor_speed = fmaxf(-1.0f, fminf(1.0f, left_motor_speed));
-    right_motor_speed = fmaxf(-1.0f, fminf(1.0f, right_motor_speed));
-
-    // If motors are on opposite sides of the robot (facing opposite directions),
-    // uncomment the following line to invert one motor:
-    // right_motor_speed = -right_motor_speed;
+    // Clamp values to valid range [-0.98, 0.98] - the driver has issues with 1.0
+    left_motor_speed = fmaxf(-0.98f, fminf(0.98f, left_motor_speed));
+    right_motor_speed = fmaxf(-0.98f, fminf(0.98f, right_motor_speed));
 
     ESP_LOGD(TAG, "Motor control - Speed: %.2f, Direction: %.2f -> Left: %.2f, Right: %.2f", speed,
         direction, left_motor_speed, right_motor_speed);
@@ -115,14 +110,14 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
     if (handle->config.pwm_rise_time > 0.0f) {
         float rise_compensation = handle->config.pwm_rise_time * handle->config.motor_pwm_freq;
         if (left_motor_speed > 0.0f) {
-            left_motor_speed = fminf(1.0f, left_motor_speed + rise_compensation);
+            left_motor_speed = fminf(0.98f, left_motor_speed + rise_compensation);
         } else if (left_motor_speed < 0.0f) {
-            left_motor_speed = fmaxf(-1.0f, left_motor_speed - rise_compensation);
+            left_motor_speed = fmaxf(-0.98f, left_motor_speed - rise_compensation);
         }
         if (right_motor_speed > 0.0f) {
-            right_motor_speed = fminf(1.0f, right_motor_speed + rise_compensation);
+            right_motor_speed = fminf(0.98f, right_motor_speed + rise_compensation);
         } else if (right_motor_speed < 0.0f) {
-            right_motor_speed = fmaxf(-1.0f, right_motor_speed - rise_compensation);
+            right_motor_speed = fmaxf(-0.98f, right_motor_speed - rise_compensation);
         }
     }
 
@@ -145,34 +140,28 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
 
     // Set left motor
     if (left_motor_speed > 0.0f) {
-        // Left motor forward
         ledc_set_duty(
-            handle->config.ledc_speed_mode, LEFT_MOTOR_FWD, (uint32_t)(left_motor_speed * 1023));
+            handle->config.ledc_speed_mode, LEFT_MOTOR_FWD, (uint32_t)(left_motor_speed * 1000));
         ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_REV, 0);
     } else if (left_motor_speed < 0.0f) {
-        // Left motor reverse
         ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_FWD, 0);
         ledc_set_duty(
-            handle->config.ledc_speed_mode, LEFT_MOTOR_REV, (uint32_t)(-left_motor_speed * 1023));
+            handle->config.ledc_speed_mode, LEFT_MOTOR_REV, (uint32_t)(-left_motor_speed * 1000));
     } else {
-        // Stop left motor
         ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_FWD, 0);
         ledc_set_duty(handle->config.ledc_speed_mode, LEFT_MOTOR_REV, 0);
     }
 
     // Set right motor
     if (right_motor_speed > 0.0f) {
-        // Right motor forward
         ledc_set_duty(
-            handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD, (uint32_t)(right_motor_speed * 1023));
+            handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD, (uint32_t)(right_motor_speed * 1000));
         ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_REV, 0);
     } else if (right_motor_speed < 0.0f) {
-        // Right motor reverse
         ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD, 0);
         ledc_set_duty(
-            handle->config.ledc_speed_mode, RIGHT_MOTOR_REV, (uint32_t)(-right_motor_speed * 1023));
+            handle->config.ledc_speed_mode, RIGHT_MOTOR_REV, (uint32_t)(-right_motor_speed * 1000));
     } else {
-        // Stop right motor
         ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_FWD, 0);
         ledc_set_duty(handle->config.ledc_speed_mode, RIGHT_MOTOR_REV, 0);
     }

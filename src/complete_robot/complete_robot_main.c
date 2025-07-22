@@ -58,6 +58,10 @@ static arm_control_target_t arm_target = {
     .deadband = 2.0f // Reduced from 5.0f for tighter control
 };
 
+// Vertical control hardware
+static encoder_handle_t vertical_encoder;
+static single_h_bridge_handle_t vertical_h_bridge;
+
 // Callback functions for websocket server
 static void get_pid_params(float *kp, float *ki, float *kd) {
     if (kp)
@@ -174,6 +178,18 @@ void telemetry_task(void *pvParameters) {
         arm_control_get_vertical_status(&vertical_current_height, &vertical_target_height);
         cJSON_AddNumberToObject(telemetry, "vertical_current_height", vertical_current_height);
         cJSON_AddNumberToObject(telemetry, "vertical_target_height", vertical_target_height);
+        
+        // Encoder debug data
+        uint32_t encoder_interrupts = encoder_get_interrupt_count(&vertical_encoder);
+        int32_t encoder_position = encoder_get_position(&vertical_encoder);
+        uint32_t invalid_count = 0;
+        if (vertical_encoder.initialized) {
+            invalid_count = vertical_encoder.invalid_transitions;
+        }
+        cJSON_AddNumberToObject(telemetry, "encoder_interrupts", encoder_interrupts);
+        cJSON_AddNumberToObject(telemetry, "encoder_position", encoder_position);
+        cJSON_AddNumberToObject(telemetry, "encoder_invalid", invalid_count);
+        cJSON_AddNumberToObject(telemetry, "encoder_valid", encoder_interrupts - invalid_count);
 
         // Servo control data
         float claw_servo_angle = 0.0f;
@@ -243,10 +259,10 @@ void app_main(void) {
 
     init_blinky_task(BLINKY_PIN);
 
-    dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_4,
-        .motor_a_rev_pwm_pin = GPIO_NUM_5,
-        .motor_b_fwd_pwm_pin = GPIO_NUM_22,
-        .motor_b_rev_pwm_pin = GPIO_NUM_19,
+    dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_19,
+        .motor_a_rev_pwm_pin = GPIO_NUM_22,
+        .motor_b_fwd_pwm_pin = GPIO_NUM_5,
+        .motor_b_rev_pwm_pin = GPIO_NUM_4,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
         .motor_a_rev_pwm_channel = LEDC_CHANNEL_1,
         .motor_b_fwd_pwm_channel = LEDC_CHANNEL_2,
@@ -360,12 +376,11 @@ void app_main(void) {
     // Initialize vertical control hardware
     // Configure encoder for vertical position
     encoder_config_t encoder_config = {
-        .pin_a = GPIO_NUM_9,
-        .pin_b = GPIO_NUM_10,
-        .counts_per_rotation = 100 // Adjust based on your encoder specs
+        .pin_a = GPIO_NUM_10,
+        .pin_b = GPIO_NUM_9,
+        .counts_per_rotation = 24 // 24 CPR with 4 transitions = 96 total counts per rotation
     };
 
-    static encoder_handle_t vertical_encoder;
     esp_err_t encoder_ret = encoder_init(&vertical_encoder, &encoder_config);
     if (encoder_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize vertical encoder: %s", esp_err_to_name(encoder_ret));
@@ -382,7 +397,6 @@ void app_main(void) {
         .pwm_rise_time = 0.0f,
         .ledc_timer_number = LEDC_TIMER_2};
 
-    static single_h_bridge_handle_t vertical_h_bridge;
     esp_err_t vertical_h_ret = single_h_bridge_init(&vertical_h_bridge, &vertical_h_bridge_config);
     if (vertical_h_ret != ESP_OK) {
         ESP_LOGE(

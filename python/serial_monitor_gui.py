@@ -82,7 +82,7 @@ class RobotControlGUI:
         # Vertical height control
         ttk.Label(control_frame, text="Vertical Height:").grid(row=3, column=0, sticky="w")
         self.vertical_height_var = tk.DoubleVar(value=0)
-        self.vertical_height_scale = ttk.Scale(control_frame, from_=-20, to=1000, variable=self.vertical_height_var,
+        self.vertical_height_scale = ttk.Scale(control_frame, from_=-20, to=5000, variable=self.vertical_height_var,
                                              command=self.on_control_change, orient="horizontal", length=200)
         self.vertical_height_scale.grid(row=3, column=1, padx=5)
         self.vertical_height_label = ttk.Label(control_frame, text="0")
