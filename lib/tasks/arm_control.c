@@ -108,8 +108,8 @@ static void arm_control_task(void *pvParameters) {
             // Get current height from encoder
             current_height = (float)encoder_get_position(params->encoder);
 
-            // Check limit switch
-            bool at_limit = gpio_get_level(params->limit_switch_pin) == 0; // Assuming active low
+            // Check limit switch - disabled for now since it's not connected
+            bool at_limit = false; // gpio_get_level(params->limit_switch_pin) == 0; // Assuming active low
 
             float height_error = target_height - current_height;
 
@@ -153,15 +153,6 @@ static void arm_control_task(void *pvParameters) {
                     vertical_state = VERTICAL_UP;
                 }
                 break;
-            }
-
-            // Log vertical position periodically
-            static TickType_t last_vertical_log_time = 0;
-            TickType_t now = xTaskGetTickCount();
-            if ((now - last_vertical_log_time) >= pdMS_TO_TICKS(1000)) {
-                ESP_LOGI(TAG, "Vertical - Current: %.1f, Target: %.1f, At limit: %d",
-                    current_height, target_height, at_limit);
-                last_vertical_log_time = now;
             }
         }
 
@@ -293,11 +284,11 @@ esp_err_t arm_control_init_vertical(encoder_handle_t *encoder, single_h_bridge_h
         return ESP_ERR_INVALID_STATE;
     }
 
-    // Configure limit switch as input with pull-up
+    // Configure limit switch as input with pull-up disabled since it's not connected
     gpio_config_t io_conf = {.pin_bit_mask = (1ULL << limit_switch_pin),
         .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,  // Disabled to prevent floating
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,  // Pull down to ensure it reads as not triggered
         .intr_type = GPIO_INTR_DISABLE};
     esp_err_t ret = gpio_config(&io_conf);
     if (ret != ESP_OK) {
@@ -411,6 +402,11 @@ esp_err_t arm_control_home_vertical(void) {
 
     ESP_LOGI(TAG, "Homing vertical axis...");
 
+    // TEMPORARY: Since limit switch is not connected, just reset position to 0
+    ESP_LOGW(TAG, "Limit switch not connected - resetting encoder position without homing");
+    
+    // Comment out the actual homing sequence for now
+    /*
     // Move down slowly until limit switch is hit
     single_h_bridge_set_speed(arm_params.h_bridge, -0.3f); // Slow downward movement
 
@@ -429,6 +425,7 @@ esp_err_t arm_control_home_vertical(void) {
         ESP_LOGE(TAG, "Homing timeout - limit switch not reached");
         return ESP_ERR_TIMEOUT;
     }
+    */
 
     // Reset encoder position to 0
     if (arm_params.encoder != NULL) {

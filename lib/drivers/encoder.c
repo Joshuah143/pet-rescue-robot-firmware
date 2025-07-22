@@ -133,7 +133,8 @@ esp_err_t encoder_init(encoder_handle_t *handle, const encoder_config_t *config)
 
     // Install ISR handler for both pins
     ret = gpio_install_isr_service(0);
-    if (ret != ESP_OK) {
+    if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
+        // ESP_ERR_INVALID_STATE means ISR service is already installed, which is OK
         ESP_LOGE(TAG, "Failed to install ISR service: %s", esp_err_to_name(ret));
         vSemaphoreDelete(handle->mutex);
         return ret;
@@ -152,12 +153,10 @@ esp_err_t encoder_init(encoder_handle_t *handle, const encoder_config_t *config)
         return ret;
     }
 
-    handle->initialized = true;
     handle->interrupt_count = 0;
     handle->position = 0;
     handle->invalid_transitions = 0;
-    handle->last_state = a_low_b_low; // Initialize to known state
-    ESP_LOGI(TAG, "Encoder initialized on pins %d and %d", config->pin_a, config->pin_b);
+    handle->initialized = true;
 
     return ESP_OK;
 }
