@@ -1,13 +1,13 @@
 #include "serial_protocol.h"
-#include "esp_log.h"
-#include "driver/uart.h"
-#include "driver/gpio.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
 #include "cJSON.h"
-#include <string.h>
+#include "driver/gpio.h"
+#include "driver/uart.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 #include <stdio.h>
+#include <string.h>
 
 static const char *TAG = "serial_protocol";
 
@@ -29,18 +29,22 @@ static get_pid_params_cb get_pid_params = NULL;
 static set_pid_params_cb set_pid_params = NULL;
 
 // Control parameters
-static serial_control_params_t control_params = {
-    .magnitude = 0.0f,
+static serial_control_params_t control_params = {.magnitude = 0.0f,
     .direction = 0.0f,
     .drive_kp = 0.02f,
     .drive_ki = 0.0f,
     .drive_kd = 0.0f,
     .arm_target_angle = 0.0f,
+    .vertical_target_height = 0.0f,
+    .vertical_up_duty = 0.5f,
+    .vertical_down_duty = 0.3f,
+    .claw_servo_angle = 90.0f,
+    .extension_servo_angle = 90.0f,
     .v_black_mv_sensor1 = 2500,
     .v_white_mv_sensor1 = 100,
     .v_black_mv_sensor2 = 2500,
-    .v_white_mv_sensor2 = 100
-};
+    .v_white_mv_sensor2 = 100,
+    .home_vertical_request = false};
 
 static SemaphoreHandle_t params_mutex = NULL;
 
@@ -52,16 +56,15 @@ static esp_err_t send_frame(const uint8_t *data, size_t len) {
     if (!json_message) {
         return ESP_ERR_NO_MEM;
     }
-    
+
     // Format: \n*** JSON START ***\n<json_data>\n*** JSON END ***\n
     // This makes it easy to parse even if logs interrupt
-    int msg_len = snprintf(json_message, len + 100, 
-                          "\n*** JSON START ***\n%.*s\n*** JSON END ***\n", 
-                          (int)len, (const char*)data);
-    
+    int msg_len = snprintf(json_message, len + 100,
+        "\n*** JSON START ***\n%.*s\n*** JSON END ***\n", (int)len, (const char *)data);
+
     // Send in one operation to minimize chance of interruption
     uart_write_bytes(UART_PORT_NUM, json_message, msg_len);
-    
+
     free(json_message);
     return ESP_OK;
 }
@@ -73,45 +76,70 @@ static void process_json_message(const char *json_str) {
         ESP_LOGE(TAG, "Failed to parse JSON");
         return;
     }
-    
+
     cJSON *type = cJSON_GetObjectItem(root, "type");
     if (type == NULL || !cJSON_IsString(type)) {
         ESP_LOGE(TAG, "Missing or invalid message type");
         cJSON_Delete(root);
         return;
     }
-    
+
     if (strcmp(type->valuestring, "control") == 0) {
         // Update control parameters
         if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
             cJSON *item;
-            
+
             if ((item = cJSON_GetObjectItem(root, "magnitude")) != NULL && cJSON_IsNumber(item)) {
                 control_params.magnitude = (float)item->valuedouble;
             }
             if ((item = cJSON_GetObjectItem(root, "direction")) != NULL && cJSON_IsNumber(item)) {
                 control_params.direction = (float)item->valuedouble;
             }
-            if ((item = cJSON_GetObjectItem(root, "arm_target_angle")) != NULL && cJSON_IsNumber(item)) {
+            if ((item = cJSON_GetObjectItem(root, "arm_target_angle")) != NULL &&
+                cJSON_IsNumber(item)) {
                 control_params.arm_target_angle = (float)item->valuedouble;
             }
-            
+            if ((item = cJSON_GetObjectItem(root, "vertical_target_height")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.vertical_target_height = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "vertical_up_duty")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.vertical_up_duty = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "vertical_down_duty")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.vertical_down_duty = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "claw_servo_angle")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.claw_servo_angle = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "extension_servo_angle")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.extension_servo_angle = (float)item->valuedouble;
+            }
+
             // Update sensor calibration values
-            if ((item = cJSON_GetObjectItem(root, "v_black_mv_sensor1")) != NULL && cJSON_IsNumber(item)) {
+            if ((item = cJSON_GetObjectItem(root, "v_black_mv_sensor1")) != NULL &&
+                cJSON_IsNumber(item)) {
                 control_params.v_black_mv_sensor1 = (uint16_t)item->valueint;
             }
-            if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor1")) != NULL && cJSON_IsNumber(item)) {
+            if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor1")) != NULL &&
+                cJSON_IsNumber(item)) {
                 control_params.v_white_mv_sensor1 = (uint16_t)item->valueint;
             }
-            if ((item = cJSON_GetObjectItem(root, "v_black_mv_sensor2")) != NULL && cJSON_IsNumber(item)) {
+            if ((item = cJSON_GetObjectItem(root, "v_black_mv_sensor2")) != NULL &&
+                cJSON_IsNumber(item)) {
                 control_params.v_black_mv_sensor2 = (uint16_t)item->valueint;
             }
-            if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor2")) != NULL && cJSON_IsNumber(item)) {
+            if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor2")) != NULL &&
+                cJSON_IsNumber(item)) {
                 control_params.v_white_mv_sensor2 = (uint16_t)item->valueint;
             }
-            
+
             xSemaphoreGive(params_mutex);
-            
+
             // Send acknowledgment
             serial_protocol_send_ack(MSG_TYPE_CONTROL);
         }
@@ -120,11 +148,12 @@ static void process_json_message(const char *json_str) {
         cJSON *kp = cJSON_GetObjectItem(root, "kp");
         cJSON *ki = cJSON_GetObjectItem(root, "ki");
         cJSON *kd = cJSON_GetObjectItem(root, "kd");
-        
+
         if (kp && ki && kd && cJSON_IsNumber(kp) && cJSON_IsNumber(ki) && cJSON_IsNumber(kd)) {
             if (set_pid_params) {
-                set_pid_params((float)kp->valuedouble, (float)ki->valuedouble, (float)kd->valuedouble);
-                
+                set_pid_params(
+                    (float)kp->valuedouble, (float)ki->valuedouble, (float)kd->valuedouble);
+
                 // Update stored values
                 if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
                     control_params.drive_kp = (float)kp->valuedouble;
@@ -132,12 +161,20 @@ static void process_json_message(const char *json_str) {
                     control_params.drive_kd = (float)kd->valuedouble;
                     xSemaphoreGive(params_mutex);
                 }
-                
+
                 serial_protocol_send_ack(MSG_TYPE_PID_PARAMS);
             }
         }
+    } else if (strcmp(type->valuestring, "home_vertical") == 0) {
+        // Handle home vertical command
+        if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+            control_params.home_vertical_request = true;
+            xSemaphoreGive(params_mutex);
+            ESP_LOGI(TAG, "Home vertical command received");
+            serial_protocol_send_ack(MSG_TYPE_CONTROL);
+        }
     }
-    
+
     cJSON_Delete(root);
 }
 
@@ -145,42 +182,42 @@ static void process_json_message(const char *json_str) {
 static void serial_rx_task(void *pvParameters) {
     char *line_buffer = malloc(BUF_SIZE);
     size_t line_pos = 0;
-    
+
     while (1) {
         uint8_t byte;
         int len = uart_read_bytes(UART_PORT_NUM, &byte, 1, pdMS_TO_TICKS(10));
-        
+
         if (len > 0) {
             if (byte == '\n') {
                 // Complete line received
                 line_buffer[line_pos] = '\0';
-                
+
                 // Check if it's a JSON message (starts with '{' and ends with '}')
-                if (line_pos > 0 && line_buffer[0] == '{' && line_buffer[line_pos-1] == '}') {
+                if (line_pos > 0 && line_buffer[0] == '{' && line_buffer[line_pos - 1] == '}') {
                     process_json_message(line_buffer);
                 }
-                
+
                 line_pos = 0;
             } else if (line_pos < BUF_SIZE - 1) {
                 line_buffer[line_pos++] = byte;
             }
         }
     }
-    
+
     free(line_buffer);
 }
 
 esp_err_t serial_protocol_init(get_pid_params_cb get_cb, set_pid_params_cb set_cb) {
     get_pid_params = get_cb;
     set_pid_params = set_cb;
-    
+
     // Create mutex
     params_mutex = xSemaphoreCreateMutex();
     if (params_mutex == NULL) {
         ESP_LOGE(TAG, "Failed to create mutex");
         return ESP_ERR_NO_MEM;
     }
-    
+
     // Configure UART
     uart_config_t uart_config = {
         .baud_rate = UART_BAUD_RATE,
@@ -190,13 +227,13 @@ esp_err_t serial_protocol_init(get_pid_params_cb get_cb, set_pid_params_cb set_c
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
         .source_clk = UART_SCLK_DEFAULT,
     };
-    
+
     ESP_ERROR_CHECK(uart_driver_install(UART_PORT_NUM, BUF_SIZE * 2, 0, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_param_config(UART_PORT_NUM, &uart_config));
-    
+
     // Create receive task
     xTaskCreate(serial_rx_task, "serial_rx", 4096, NULL, 10, &rx_task_handle);
-    
+
     ESP_LOGI(TAG, "Serial protocol initialized at %d baud", UART_BAUD_RATE);
     return ESP_OK;
 }
@@ -205,28 +242,28 @@ esp_err_t serial_protocol_send_telemetry(const char *json_str) {
     if (json_str == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    
+
     // Parse the incoming telemetry JSON and add msg_type to it
     cJSON *root = cJSON_Parse(json_str);
     if (root == NULL) {
         ESP_LOGE(TAG, "Failed to parse telemetry JSON");
         return ESP_ERR_INVALID_ARG;
     }
-    
+
     // Add msg_type to the existing telemetry structure
     cJSON_AddNumberToObject(root, "msg_type", MSG_TYPE_TELEMETRY);
-    
+
     char *msg = cJSON_PrintUnformatted(root);
     if (msg) {
-        send_frame((uint8_t*)msg, strlen(msg));
+        send_frame((uint8_t *)msg, strlen(msg));
         free(msg);
     }
-    
+
     cJSON_Delete(root);
     return ESP_OK;
 }
 
-serial_control_params_t* serial_protocol_get_control_params(void) {
+serial_control_params_t *serial_protocol_get_control_params(void) {
     return &control_params;
 }
 
@@ -234,13 +271,13 @@ esp_err_t serial_protocol_send_ack(uint8_t msg_type) {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddNumberToObject(root, "msg_type", MSG_TYPE_ACK);
     cJSON_AddNumberToObject(root, "ack_type", msg_type);
-    
+
     char *msg = cJSON_PrintUnformatted(root);
     if (msg) {
-        send_frame((uint8_t*)msg, strlen(msg));
+        send_frame((uint8_t *)msg, strlen(msg));
         free(msg);
     }
-    
+
     cJSON_Delete(root);
     return ESP_OK;
 }
@@ -249,13 +286,13 @@ esp_err_t serial_protocol_send_error(const char *error_msg) {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddNumberToObject(root, "msg_type", MSG_TYPE_ERROR);
     cJSON_AddStringToObject(root, "error", error_msg);
-    
+
     char *msg = cJSON_PrintUnformatted(root);
     if (msg) {
-        send_frame((uint8_t*)msg, strlen(msg));
+        send_frame((uint8_t *)msg, strlen(msg));
         free(msg);
     }
-    
+
     cJSON_Delete(root);
     return ESP_OK;
 }

@@ -21,10 +21,16 @@ typedef struct {
     float drive_ki;
     float drive_kd;
     float arm_target_angle;
+    float vertical_target_height;
+    float vertical_up_duty;
+    float vertical_down_duty;
+    float claw_servo_angle;
+    float extension_servo_angle;
     uint16_t v_black_mv_sensor1;
     uint16_t v_white_mv_sensor1;
     uint16_t v_black_mv_sensor2;
     uint16_t v_white_mv_sensor2;
+    bool home_vertical_request;
 } serial_control_params_t;
 
 // Callbacks for PID parameters
@@ -38,7 +44,7 @@ esp_err_t serial_protocol_init(get_pid_params_cb get_cb, set_pid_params_cb set_c
 esp_err_t serial_protocol_send_telemetry(const char *json_str);
 
 // Get control parameters (updated by receive task)
-serial_control_params_t* serial_protocol_get_control_params(void);
+serial_control_params_t *serial_protocol_get_control_params(void);
 
 // Send acknowledgment
 esp_err_t serial_protocol_send_ack(uint8_t msg_type);

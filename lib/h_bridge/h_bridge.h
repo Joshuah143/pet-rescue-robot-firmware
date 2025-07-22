@@ -8,6 +8,22 @@
 #include <stdint.h>
 
 /**
+ * @brief Configuration structure for a single H-bridge motor driver.
+ * This structure holds the GPIO pins and LEDC channels used for controlling one motor.
+ * Perfect for single motor applications like vertical lift mechanisms.
+ */
+typedef struct {
+    gpio_num_t motor_fwd_pwm_pin;         /**< Forward direction PWM pin */
+    gpio_num_t motor_rev_pwm_pin;         /**< Reverse direction PWM pin */
+    ledc_channel_t motor_fwd_pwm_channel; /**< Forward direction LEDC channel */
+    ledc_channel_t motor_rev_pwm_channel; /**< Reverse direction LEDC channel */
+    ledc_mode_t ledc_speed_mode;
+    uint32_t motor_pwm_freq;        /**< PWM frequency in Hz */
+    float pwm_rise_time;            /**< H bridge PWM rise time compensation */
+    ledc_timer_t ledc_timer_number; /**< LEDC timer used for PWM */
+} single_h_bridge_config_t;
+
+/**
  * @brief Configuration structure for a dual H-bridge motor driver.
  * This structure holds the GPIO pins and LEDC channels used for controlling two motors.
  * It is used to initialize the H-bridge driver with the specified parameters.
@@ -29,6 +45,16 @@ typedef struct {
     float pwm_rise_time;     // H bridge PWM rise time in seconds, offset applied to the duty cycle
     ledc_timer_t ledc_timer_number; // LEDC timer used for PWM
 } dual_h_bridge_config_t;
+
+/**
+ * @brief Handle structure for a single H-bridge motor driver instance
+ */
+typedef struct {
+    single_h_bridge_config_t config; /**< Configuration parameters */
+    bool initialized;                /**< Whether this instance is initialized */
+    SemaphoreHandle_t mutex;         /**< Mutex for thread-safe LEDC operations */
+    float last_speed;                /**< Last commanded motor speed (-1.0 to 1.0) */
+} single_h_bridge_handle_t;
 
 /**
  * @brief Handle structure for a dual H-bridge motor driver instance
@@ -91,4 +117,50 @@ esp_err_t h_bridge_deinit(h_bridge_handle_t *handle);
  * @return esp_err_t ESP_OK on success, error code otherwise
  */
 esp_err_t h_bridge_get_last_speeds(h_bridge_handle_t *handle, float *left, float *right);
+
+/**
+ * @brief Control a single motor using the H-bridge
+ *
+ * This function is designed for controlling a single DC motor where only
+ * motor A channels are used. Perfect for vertical lift mechanisms.
+ *
+ * @param handle Pointer to the H-bridge handle
+ * @param speed Motor speed (-1.0 to 1.0)
+ *              - Positive values: forward/up motion
+ *              - Negative values: reverse/down motion
+ *              - 0: stopped
+ * @return esp_err_t ESP_OK on success, error code on failure
+ */
+esp_err_t set_single_motor_control(h_bridge_handle_t *handle, float speed);
+
+/**
+ * @brief Initialize a single H-bridge motor driver
+ *
+ * @param handle Pointer to the single H-bridge handle
+ * @param config Pointer to configuration structure
+ * @return esp_err_t ESP_OK on success
+ */
+esp_err_t single_h_bridge_init(
+    single_h_bridge_handle_t *handle, const single_h_bridge_config_t *config);
+
+/**
+ * @brief Set motor speed for single H-bridge
+ *
+ * @param handle Pointer to the single H-bridge handle
+ * @param speed Motor speed (-1.0 to 1.0)
+ *              - Positive values: forward motion
+ *              - Negative values: reverse motion
+ *              - 0: stopped
+ * @return esp_err_t ESP_OK on success, error code on failure
+ */
+esp_err_t single_h_bridge_set_speed(single_h_bridge_handle_t *handle, float speed);
+
+/**
+ * @brief Cleanup and free resources for single H-bridge handle
+ *
+ * @param handle Pointer to the single H-bridge handle
+ * @return esp_err_t ESP_OK on success
+ */
+esp_err_t single_h_bridge_deinit(single_h_bridge_handle_t *handle);
+
 #endif // H_BRIDGE_H

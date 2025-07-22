@@ -79,6 +79,54 @@ class RobotControlGUI:
         self.arm_angle_label = ttk.Label(control_frame, text="0°")
         self.arm_angle_label.grid(row=2, column=2)
         
+        # Vertical height control
+        ttk.Label(control_frame, text="Vertical Height:").grid(row=3, column=0, sticky="w")
+        self.vertical_height_var = tk.DoubleVar(value=0)
+        self.vertical_height_scale = ttk.Scale(control_frame, from_=-20, to=1000, variable=self.vertical_height_var,
+                                             command=self.on_control_change, orient="horizontal", length=200)
+        self.vertical_height_scale.grid(row=3, column=1, padx=5)
+        self.vertical_height_label = ttk.Label(control_frame, text="0")
+        self.vertical_height_label.grid(row=3, column=2)
+        
+        # Vertical duty cycle controls
+        ttk.Label(control_frame, text="Up Duty:").grid(row=4, column=0, sticky="w")
+        self.vertical_up_duty_var = tk.DoubleVar(value=100)  # 100% default
+        self.vertical_up_duty_scale = ttk.Scale(control_frame, from_=0, to=100, variable=self.vertical_up_duty_var,
+                                              command=self.on_control_change, orient="horizontal", length=200)
+        self.vertical_up_duty_scale.grid(row=4, column=1, padx=5)
+        self.vertical_up_duty_label = ttk.Label(control_frame, text="100%")
+        self.vertical_up_duty_label.grid(row=4, column=2)
+        
+        ttk.Label(control_frame, text="Down Duty:").grid(row=5, column=0, sticky="w")
+        self.vertical_down_duty_var = tk.DoubleVar(value=100)  # 100% default
+        self.vertical_down_duty_scale = ttk.Scale(control_frame, from_=0, to=100, variable=self.vertical_down_duty_var,
+                                                command=self.on_control_change, orient="horizontal", length=200)
+        self.vertical_down_duty_scale.grid(row=5, column=1, padx=5)
+        self.vertical_down_duty_label = ttk.Label(control_frame, text="100%")
+        self.vertical_down_duty_label.grid(row=5, column=2)
+        
+        # Home vertical button
+        self.home_vertical_btn = ttk.Button(control_frame, text="Home Vertical", command=self.home_vertical)
+        self.home_vertical_btn.grid(row=6, column=0, columnspan=2, pady=10)
+        
+        # Claw servo control
+        ttk.Label(control_frame, text="Claw Servo:").grid(row=7, column=0, sticky="w")
+        self.claw_servo_var = tk.DoubleVar(value=90)
+        self.claw_servo_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.claw_servo_var,
+                                    command=self.on_control_change, orient="horizontal", length=200)
+        self.claw_servo_scale.grid(row=7, column=1, padx=5)
+        self.claw_servo_label = ttk.Label(control_frame, text="90°")
+        self.claw_servo_label.grid(row=7, column=2)
+        
+        # Extension servo control
+        ttk.Label(control_frame, text="Extension Servo:").grid(row=8, column=0, sticky="w")
+        self.extension_servo_var = tk.DoubleVar(value=90)
+        self.extension_servo_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.extension_servo_var,
+                                    command=self.on_control_change, orient="horizontal", length=200)
+        self.extension_servo_scale.grid(row=8, column=1, padx=5)
+        self.extension_servo_label = ttk.Label(control_frame, text="90°")
+        self.extension_servo_label.grid(row=8, column=2)
+        
         # PID frame
         pid_frame = ttk.LabelFrame(self.root, text="PID Parameters", padding=10)
         pid_frame.grid(row=1, column=1, sticky="nsew", padx=10, pady=5)
@@ -264,7 +312,9 @@ class RobotControlGUI:
             
             # Also check for telemetry at root level
             telemetry_keys = ['left_motor_actual', 'right_motor_actual', 'sensor1_mv', 
-                             'sensor2_mv', 'arm_current_angle', 'arm_target_angle']
+                             'sensor2_mv', 'arm_current_angle', 'arm_target_angle',
+                             'vertical_current_height', 'vertical_target_height',
+                             'claw_servo_angle', 'extension_servo_angle']
             if any(key in msg for key in telemetry_keys):
                 self.update_telemetry(msg)
                 
@@ -306,6 +356,11 @@ class RobotControlGUI:
         self.speed_label.config(text=f"{self.speed_var.get():.1f}")
         self.direction_label.config(text=f"{self.direction_var.get():.1f}")
         self.arm_angle_label.config(text=f"{self.arm_angle_var.get():.1f}°")
+        self.vertical_height_label.config(text=f"{self.vertical_height_var.get():.0f}")
+        self.vertical_up_duty_label.config(text=f"{self.vertical_up_duty_var.get():.0f}%")
+        self.vertical_down_duty_label.config(text=f"{self.vertical_down_duty_var.get():.0f}%")
+        self.claw_servo_label.config(text=f"{self.claw_servo_var.get():.0f}°")
+        self.extension_servo_label.config(text=f"{self.extension_servo_var.get():.0f}°")
         
         # Send control message
         self.send_control_message()
@@ -319,7 +374,12 @@ class RobotControlGUI:
             "type": "control",
             "magnitude": self.speed_var.get() / 100.0,  # Normalize to -1 to 1
             "direction": self.direction_var.get() / 100.0,
-            "arm_target_angle": self.arm_angle_var.get()
+            "arm_target_angle": self.arm_angle_var.get(),
+            "vertical_target_height": self.vertical_height_var.get(),
+            "vertical_up_duty": self.vertical_up_duty_var.get() / 100.0,  # Convert percentage to 0-1
+            "vertical_down_duty": self.vertical_down_duty_var.get() / 100.0,  # Convert percentage to 0-1
+            "claw_servo_angle": self.claw_servo_var.get(),
+            "extension_servo_angle": self.extension_servo_var.get()
         }
         
         self.send_message(msg)
@@ -338,6 +398,21 @@ class RobotControlGUI:
         
         self.send_message(msg)
         self.log("PID parameters sent")
+    
+    def home_vertical(self):
+        """Send command to home the vertical axis"""
+        if not self.running or not self.serial_port:
+            return
+        
+        msg = {
+            "type": "home_vertical"
+        }
+        
+        self.send_message(msg)
+        self.log("Homing vertical axis...")
+        
+        # Reset the vertical height slider to 0 after homing
+        self.vertical_height_var.set(0)
     
     def send_message(self, msg):
         """Send message to ESP32"""

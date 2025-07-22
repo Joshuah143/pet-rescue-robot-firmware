@@ -1,5 +1,3 @@
-
-
 #include "encoder.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
@@ -7,7 +5,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <math.h>
-
 
 static const char *TAG = "encoder";
 
@@ -17,8 +14,8 @@ static void IRAM_ATTR encoder_isr_handler(void *arg) {
         return; // Not initialized or invalid handle
     }
 
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE; // this task will never unblock another 
-    
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE; // this task will never unblock another
+
     if (xSemaphoreTakeFromISR(handle->mutex, &xHigherPriorityTaskWoken) == pdTRUE) {
         // Read the current state of the encoder pins
         int a = gpio_get_level(handle->config.pin_a);
@@ -40,51 +37,51 @@ static void IRAM_ATTR encoder_isr_handler(void *arg) {
         // Valid transitions only - reject noise/bouncing
         // Clockwise: 00 -> 10 -> 11 -> 01 -> 00
         // Counter-clockwise: 00 -> 01 -> 11 -> 10 -> 00
-        
+
         bool valid_transition = false;
-        
+
         switch (handle->last_state) {
-            case a_low_b_low:  // 00
-                if (new_state == a_high_b_low) {       // 00 -> 10 (CW)
-                    handle->position++;
-                    valid_transition = true;
-                } else if (new_state == a_low_b_high) { // 00 -> 01 (CCW)
-                    handle->position--;
-                    valid_transition = true;
-                }
-                break;
-                
-            case a_high_b_low:  // 10
-                if (new_state == a_low_b_low) {        // 10 -> 00 (CCW)
-                    handle->position--;
-                    valid_transition = true;
-                } else if (new_state == a_high_b_high) { // 10 -> 11 (CW)
-                    handle->position++;
-                    valid_transition = true;
-                }
-                break;
-                
-            case a_high_b_high:  // 11
-                if (new_state == a_high_b_low) {       // 11 -> 10 (CCW)
-                    handle->position--;
-                    valid_transition = true;
-                } else if (new_state == a_low_b_high) { // 11 -> 01 (CW)
-                    handle->position++;
-                    valid_transition = true;
-                }
-                break;
-                
-            case a_low_b_high:  // 01
-                if (new_state == a_high_b_high) {      // 01 -> 11 (CCW)
-                    handle->position--;
-                    valid_transition = true;
-                } else if (new_state == a_low_b_low) { // 01 -> 00 (CW)
-                    handle->position++;
-                    valid_transition = true;
-                }
-                break;
+        case a_low_b_low:                    // 00
+            if (new_state == a_high_b_low) { // 00 -> 10 (CW)
+                handle->position++;
+                valid_transition = true;
+            } else if (new_state == a_low_b_high) { // 00 -> 01 (CCW)
+                handle->position--;
+                valid_transition = true;
+            }
+            break;
+
+        case a_high_b_low:                  // 10
+            if (new_state == a_low_b_low) { // 10 -> 00 (CCW)
+                handle->position--;
+                valid_transition = true;
+            } else if (new_state == a_high_b_high) { // 10 -> 11 (CW)
+                handle->position++;
+                valid_transition = true;
+            }
+            break;
+
+        case a_high_b_high:                  // 11
+            if (new_state == a_high_b_low) { // 11 -> 10 (CCW)
+                handle->position--;
+                valid_transition = true;
+            } else if (new_state == a_low_b_high) { // 11 -> 01 (CW)
+                handle->position++;
+                valid_transition = true;
+            }
+            break;
+
+        case a_low_b_high:                    // 01
+            if (new_state == a_high_b_high) { // 01 -> 11 (CCW)
+                handle->position--;
+                valid_transition = true;
+            } else if (new_state == a_low_b_low) { // 01 -> 00 (CW)
+                handle->position++;
+                valid_transition = true;
+            }
+            break;
         }
-        
+
         // Only update state if transition was valid
         if (valid_transition) {
             handle->last_state = new_state;
@@ -92,12 +89,12 @@ static void IRAM_ATTR encoder_isr_handler(void *arg) {
             // Invalid transition - likely noise or bounce
             handle->invalid_transitions++;
         }
-        
+
         // Always increment interrupt counter for debugging
         handle->interrupt_count++;
         xSemaphoreGiveFromISR(handle->mutex, &xHigherPriorityTaskWoken);
     }
-    
+
     if (xHigherPriorityTaskWoken) {
         portYIELD_FROM_ISR();
     }
@@ -159,9 +156,9 @@ esp_err_t encoder_init(encoder_handle_t *handle, const encoder_config_t *config)
     handle->interrupt_count = 0;
     handle->position = 0;
     handle->invalid_transitions = 0;
-    handle->last_state = a_low_b_low;  // Initialize to known state
+    handle->last_state = a_low_b_low; // Initialize to known state
     ESP_LOGI(TAG, "Encoder initialized on pins %d and %d", config->pin_a, config->pin_b);
-    
+
     return ESP_OK;
 }
 
@@ -210,4 +207,17 @@ int32_t encoder_get_position_degrees(encoder_handle_t *handle) {
         xSemaphoreGive(handle->mutex);
     }
     return position;
+}
+
+esp_err_t encoder_reset_position(encoder_handle_t *handle) {
+    if (handle == NULL || !handle->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (xSemaphoreTake(handle->mutex, portMAX_DELAY) == pdTRUE) {
+        handle->position = 0;
+        xSemaphoreGive(handle->mutex);
+        ESP_LOGI(TAG, "Encoder position reset to 0");
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
 }

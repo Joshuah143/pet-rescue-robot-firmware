@@ -16,7 +16,7 @@
 #include "serial_protocol.h"
 
 #define BLINKY_PIN 2
-#define ENABLE_WIFI 0  // Disabled to use ADC2
+#define ENABLE_WIFI 0 // Disabled to use ADC2
 #define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
@@ -92,7 +92,7 @@ void control_params_task(void *pvParameters) {
 
 #if USE_MANUAL_DRIVE
             // In manual mode, swap the controls because the UI labels are reversed
-            direction = params->magnitude;  // UI "Magnitude" slider controls turning
+            direction = params->magnitude;   // UI "Magnitude" slider controls turning
             float speed = params->direction; // UI "Direction" slider controls forward/back
             // ESP_LOGI(TAG, "Manual mode - Speed: %.2f, Direction: %.2f",
             //          speed, direction);

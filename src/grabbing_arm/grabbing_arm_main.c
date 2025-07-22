@@ -3,24 +3,23 @@
 //
 #ifdef GRABBING_ARM
 
+#include "driver/ledc.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "inttypes.h"
-#include "driver/ledc.h"
 
 #include "blinky.h"
-#include "mg90s_servos.h"
 #include "cont_servos.h"
-#include "ultrasonics.h"
 #include "irs.h"
+#include "mg90s_servos.h"
+#include "ultrasonics.h"
 
 const char *TAG = "main";
 
-void app_main(void) 
-{
+void app_main(void) {
     init_blinky_task(GPIO_NUM_2);
-    
+
     ir_sensor_t cfg = {
         .adc_unit = ADC_UNIT_2,
         .analog_ch = ADC1_CHANNEL_3,
@@ -29,8 +28,7 @@ void app_main(void)
     };
     ir_sensor_init(&cfg);
 
-    for (;;) 
-    {
+    for (;;) {
         float x = (float)ir_sensor_get_mv(&cfg);
         ESP_LOGI(TAG, "mv: %f", x);
         vTaskDelay(pdMS_TO_TICKS(1000));

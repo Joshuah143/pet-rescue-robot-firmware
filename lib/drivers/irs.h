@@ -1,9 +1,9 @@
 #ifndef IR_H
 #define IR_H
 
-#include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
 #include "hal/adc_types.h"
 
 /**
