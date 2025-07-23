@@ -6,8 +6,16 @@
 #include "pid.h"
 #include <stdbool.h>
 
-// Function pointer type for sensor input
-typedef float (*sensor_input_fn)(void);
+// Type definitions
+typedef struct {
+    PID *pid_controller;
+    h_bridge_handle_t *motors;
+    float *magnitude;
+    bool *motor_enable;
+    uint32_t sample_period_ms;
+    ir_sensor_t ir1;
+    ir_sensor_t ir2;
+} drive_system_params_t;
 
 // Initialize the drive system for line following
 // Parameters:
@@ -17,8 +25,8 @@ typedef float (*sensor_input_fn)(void);
 //   magnitude - Pointer to global speed magnitude variable
 //   motor_enable - Pointer to global motor enable flag
 //   sample_period_ms - Sample period in milliseconds
-esp_err_t drive_system_init(PID *pid_controller, sensor_input_fn get_line_position,
-    h_bridge_handle_t *motors, float *magnitude, bool *motor_enable, uint32_t sample_period_ms);
+esp_err_t drive_system_init(PID *pid_controller, h_bridge_handle_t *motors, 
+    float *magnitude, bool *motor_enable, uint32_t sample_period_ms, ir_sensor_t ir1, ir_sensor_t ir2);
 
 // Example sensor function (implement your own based on hardware)
 float example_line_sensor_input(void);

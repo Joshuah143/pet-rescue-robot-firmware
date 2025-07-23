@@ -30,7 +30,7 @@ void ir_sensor_init(ir_sensor_t *cfg);
 /* Deinitialize the IR sensor and free resources */
 void ir_sensor_deinit(ir_sensor_t *cfg);
 
-/* Read the sensor value and update curr_v_mv and curr_percentage */
+/* update curr_v_mv and curr_percentage */
 void ir_sensor_read(ir_sensor_t *cfg);
 
 /* Get the current reading in millivolts */

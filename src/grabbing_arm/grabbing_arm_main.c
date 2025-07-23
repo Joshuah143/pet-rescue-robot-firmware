@@ -19,19 +19,19 @@ const char *TAG = "main";
 
 void app_main(void) {
     init_blinky_task(GPIO_NUM_2);
-
-    ir_sensor_t cfg = {
-        .adc_unit = ADC_UNIT_2,
-        .analog_ch = ADC1_CHANNEL_3,
-        .width = ADC_WIDTH_BIT_12,
-        .atten = ADC_ATTEN_DB_11,
+    
+    mg90s_config_t arm_cfg = {
+        .gpio_num = GPIO_NUM_32,
+        .channel = LEDC_CHANNEL_0,
+        .timer = LEDC_TIMER_0,
+        .gpio_trig_num = GPIO_NUM_15
     };
-    ir_sensor_init(&cfg);
+    mg90s_handle_t arm_h;
+    mg90s_init(&arm_cfg, &arm_h);
 
-    for (;;) {
-        float x = (float)ir_sensor_get_mv(&cfg);
-        ESP_LOGI(TAG, "mv: %f", x);
-        vTaskDelay(pdMS_TO_TICKS(1000));
+    for (;;) 
+    {
+        
     }
 }
 
