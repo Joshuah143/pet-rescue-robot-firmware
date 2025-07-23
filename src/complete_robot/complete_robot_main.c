@@ -44,6 +44,18 @@ ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in 
     .v_black_mv = 2500,
     .v_white_mv = 100};
 
+ir_sensor_t right_pet_detection_ir = {.name = "right_pet_detection_ir",
+    .adc_unit = ADC_UNIT_2,
+    .analog_ch = ADC_CHANNEL_7,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_11};
+
+ir_sensor_t left_pet_detection_ir = {.name = "left_pet_detection_ir",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_5,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_11};
+
 // Static control parameters
 static PID drive_pid;
 static float drive_magnitude = 0.0f;
@@ -245,8 +257,8 @@ void app_main(void) {
 
     dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_4,
         .motor_a_rev_pwm_pin = GPIO_NUM_5,
-        .motor_b_fwd_pwm_pin = GPIO_NUM_22,
-        .motor_b_rev_pwm_pin = GPIO_NUM_19,
+        .motor_b_fwd_pwm_pin = GPIO_NUM_19,
+        .motor_b_rev_pwm_pin = GPIO_NUM_22,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
         .motor_a_rev_pwm_channel = LEDC_CHANNEL_1,
         .motor_b_fwd_pwm_channel = LEDC_CHANNEL_2,
