@@ -412,8 +412,8 @@ void app_main(void) {
     vertical_control_target_t vertical_target = {
         .target_height = 0.0f,
         .deadband = 5.0f,
-        .up_duty_cycle = 1.0f,  // 100% duty cycle for up movement
-        .down_duty_cycle = 1.0f // 100% duty cycle for down movement
+        .up_duty_cycle = 0.9f,  // 90% duty cycle for up movement
+        .down_duty_cycle = 0.9f // 90% duty cycle for down movement
     };
 
     esp_err_t vertical_ret = arm_control_init_vertical(&vertical_encoder, &vertical_h_bridge,
