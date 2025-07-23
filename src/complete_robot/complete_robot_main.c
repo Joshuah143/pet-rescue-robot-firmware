@@ -259,8 +259,8 @@ void app_main(void) {
 
     init_blinky_task(BLINKY_PIN);
 
-    dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_19,
-        .motor_a_rev_pwm_pin = GPIO_NUM_22,
+    dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_22,
+        .motor_a_rev_pwm_pin = GPIO_NUM_19,
         .motor_b_fwd_pwm_pin = GPIO_NUM_5,
         .motor_b_rev_pwm_pin = GPIO_NUM_4,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
@@ -407,8 +407,8 @@ void app_main(void) {
     vertical_control_target_t vertical_target = {
         .target_height = 0.0f,
         .deadband = 5.0f,
-        .up_duty_cycle = 1.0f,  // 100% duty cycle for up movement
-        .down_duty_cycle = 1.0f // 100% duty cycle for down movement
+        .up_duty_cycle = 0.9f,  // 90% duty cycle for up movement
+        .down_duty_cycle = 0.9f // 90% duty cycle for down movement
     };
 
     esp_err_t vertical_ret = arm_control_init_vertical(&vertical_encoder, &vertical_h_bridge,
