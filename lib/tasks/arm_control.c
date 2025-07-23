@@ -80,7 +80,7 @@ static void arm_control_task(void *pvParameters) {
             }
 
             // Set servo speed
-            cont_servo_set_speed(*params->servo, servo_speed);
+            cont_servo_set_speed(*params->servo, -servo_speed);
 
             // Log only when speed changes significantly
             static float last_logged_speed = 0.0f;

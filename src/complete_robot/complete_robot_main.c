@@ -144,6 +144,11 @@ void control_params_task(void *pvParameters) {
 // Task to broadcast telemetry data
 void telemetry_task(void *pvParameters) {
     while (1) {
+#if USE_MANUAL_DRIVE
+        // in manual drive, we need the ability to read the line sensors which doesnt happen since the drive system task is not running
+        ir_sensor_read(&line_follow_1_ir);
+        ir_sensor_read(&line_follow_2_ir);
+#endif
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -259,8 +264,8 @@ void app_main(void) {
 
     init_blinky_task(BLINKY_PIN);
 
-    dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_19,
-        .motor_a_rev_pwm_pin = GPIO_NUM_22,
+    dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_22,
+        .motor_a_rev_pwm_pin = GPIO_NUM_19,
         .motor_b_fwd_pwm_pin = GPIO_NUM_5,
         .motor_b_rev_pwm_pin = GPIO_NUM_4,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
