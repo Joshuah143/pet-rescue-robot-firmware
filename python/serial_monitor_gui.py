@@ -127,6 +127,12 @@ class RobotControlGUI:
         self.extension_servo_label = ttk.Label(control_frame, text="90°")
         self.extension_servo_label.grid(row=8, column=2)
         
+        # Big STOP button
+        self.stop_btn = tk.Button(control_frame, text="STOP", command=self.emergency_stop,
+                                 bg="red", fg="white", font=("Arial", 16, "bold"),
+                                 width=20, height=2)
+        self.stop_btn.grid(row=9, column=0, columnspan=3, pady=10)
+        
         # PID frame
         pid_frame = ttk.LabelFrame(self.root, text="PID Parameters", padding=10)
         pid_frame.grid(row=1, column=1, sticky="nsew", padx=10, pady=5)
@@ -413,6 +419,13 @@ class RobotControlGUI:
         
         # Reset the vertical height slider to 0 after homing
         self.vertical_height_var.set(0)
+    
+    def emergency_stop(self):
+        """Emergency stop - set speed/magnitude to 0"""
+        self.speed_var.set(0)
+        self.log("EMERGENCY STOP - Speed set to 0")
+        # Trigger the control change to send the update immediately
+        self.on_control_change(None)
     
     def send_message(self, msg):
         """Send message to ESP32"""

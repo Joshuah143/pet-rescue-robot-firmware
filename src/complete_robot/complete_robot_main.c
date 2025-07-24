@@ -25,7 +25,7 @@
 #include "serial_protocol.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_drive_train";
 
@@ -68,27 +68,10 @@ static void get_pid_params(float *kp, float *ki, float *kd) {
         *kd = drive_pid.Kd;
 }
 
-static void set_pid_params(float kp, float ki, float kd) {
-    drive_pid.Kp = kp;
-    drive_pid.Ki = ki;
-    drive_pid.Kd = kd;
-    ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
-}
+
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
-
-#if !USE_MANUAL_DRIVE
-// Line sensor input function for PID mode
-float get_line_position() {
-    // Read both IR sensors
-    ir_sensor_read(&line_follow_1_ir);
-    ir_sensor_read(&line_follow_2_ir);
-
-    float diff = (float)line_follow_1_ir.curr_v_mv - (float)line_follow_2_ir.curr_v_mv;
-    return diff / 100.0f;
-}
-#endif
 
 // Task to update control parameters from Serial
 void control_params_task(void *pvParameters) {
@@ -98,11 +81,10 @@ void control_params_task(void *pvParameters) {
             // PID params are now updated via serial callback
             drive_magnitude = params->magnitude;
 
-            // Update sensor calibration values
-            line_follow_1_ir.v_black_mv = params->v_black_mv_sensor1;
-            line_follow_1_ir.v_white_mv = params->v_white_mv_sensor1;
-            line_follow_2_ir.v_black_mv = params->v_black_mv_sensor2;
-            line_follow_2_ir.v_white_mv = params->v_white_mv_sensor2;
+            drive_pid.Kp = params->drive_kp;
+            drive_pid.Ki = params->drive_ki;
+            drive_pid.Kd = params->drive_kd;
+            //  ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
 
 #if USE_MANUAL_DRIVE
             // In manual mode, use serial control values
@@ -200,6 +182,7 @@ void telemetry_task(void *pvParameters) {
 
         // Control parameters
         cJSON *config_options = cJSON_CreateObject();
+        cJSON_AddNumberToObject(config_options, "drive_kd", drive_pid.Kd);
         cJSON_AddNumberToObject(config_options, "drive_kp", drive_pid.Kp);
         cJSON_AddNumberToObject(config_options, "drive_ki", drive_pid.Ki);
         cJSON_AddNumberToObject(config_options, "error", drive_pid.error);
@@ -248,9 +231,12 @@ void app_main(void) {
         return;
     }
 
-    // Initialize Serial Protocol instead of WiFi
+    // Initialize IR sensors
+    ir_sensor_init(&line_follow_1_ir);
+    ir_sensor_init(&line_follow_2_ir);
+
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
-    esp_err_t serial_ret = serial_protocol_init(get_pid_params, set_pid_params);
+    esp_err_t serial_ret = serial_protocol_init();
     if (serial_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize serial protocol: %s", esp_err_to_name(serial_ret));
     }
@@ -297,43 +283,19 @@ void app_main(void) {
     };
     pid_init(&drive_pid, &pid_cfg);
 
-    // Initialize autonomous control instead of drive system
-    autonomous_config_t auto_config = {.drive_motors = &drive_motors,
-        .line_pid = &drive_pid,
-        .drive_magnitude = &drive_magnitude,
+    drive_sys_params_t drive_sys_params = {
+        .pid_controller = &drive_pid,
+        .motors = &drive_motors,
+        .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
-        .get_line_position = get_line_position};
+        .sample_period_ms = 10,
+          .ir1 = line_follow_1_ir, // left
+          .ir2 = line_follow_2_ir // right
+      };
 
-    esp_err_t auto_ret = autonomous_control_init(&auto_config);
-    if (auto_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize autonomous control");
-    } else {
-        ESP_LOGI(TAG, "Autonomous control initialized");
+    drive_sys_init(&drive_sys_params);
 
-        // Example autonomous sequence - customize this!
-        robot_action_t example_sequence[] = {// Follow line for 2 seconds at speed 1.0
-            {.state = STATE_LINE_FOLLOW,
-                .params.line_follow = {.duration_ms = 2000, .magnitude = 1.0f}},
-            // Turn 90 degrees right
-            {.state = STATE_TURN_TO_ANGLE, .params.turn = {.turn_degrees = 90.0f, .speed = 1.0f}},
-            // Move arm to 45 degrees
-            {.state = STATE_MOVE_ARM,
-                .params.arm_move = {.target_angle = 45.0f, .timeout_ms = 3000}},
-            // Wait 1 second
-            {.state = STATE_WAIT, .params.wait = {.wait_time_ms = 1000}},
-            // Follow line for 3 seconds at speed 0.8
-            {.state = STATE_LINE_FOLLOW,
-                .params.line_follow = {.duration_ms = 3000, .magnitude = 0.8f}}};
-
-        // Start the example sequence
-        autonomous_start_sequence(
-            example_sequence, sizeof(example_sequence) / sizeof(robot_action_t));
-    }
 #endif // USE_MANUAL_DRIVE
-
-    // Initialize IR sensors
-    ir_sensor_init(&line_follow_1_ir);
-    ir_sensor_init(&line_follow_2_ir);
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);

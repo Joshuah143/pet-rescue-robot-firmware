@@ -24,10 +24,6 @@ static const char *TAG = "serial_protocol";
 // Task handles
 static TaskHandle_t rx_task_handle = NULL;
 
-// Callbacks
-static get_pid_params_cb get_pid_params = NULL;
-static set_pid_params_cb set_pid_params = NULL;
-
 // Control parameters
 static serial_control_params_t control_params = {.magnitude = 0.0f,
     .direction = 0.0f,
@@ -150,20 +146,16 @@ static void process_json_message(const char *json_str) {
         cJSON *kd = cJSON_GetObjectItem(root, "kd");
 
         if (kp && ki && kd && cJSON_IsNumber(kp) && cJSON_IsNumber(ki) && cJSON_IsNumber(kd)) {
-            if (set_pid_params) {
-                set_pid_params(
-                    (float)kp->valuedouble, (float)ki->valuedouble, (float)kd->valuedouble);
-
-                // Update stored values
-                if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-                    control_params.drive_kp = (float)kp->valuedouble;
-                    control_params.drive_ki = (float)ki->valuedouble;
-                    control_params.drive_kd = (float)kd->valuedouble;
-                    xSemaphoreGive(params_mutex);
-                }
-
-                serial_protocol_send_ack(MSG_TYPE_PID_PARAMS);
+            // Update stored values
+            if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+                control_params.drive_kp = (float)kp->valuedouble;
+                control_params.drive_ki = (float)ki->valuedouble;
+                control_params.drive_kd = (float)kd->valuedouble;
+                xSemaphoreGive(params_mutex);
             }
+
+            serial_protocol_send_ack(MSG_TYPE_PID_PARAMS);
+
         }
     } else if (strcmp(type->valuestring, "home_vertical") == 0) {
         // Handle home vertical command
@@ -207,9 +199,7 @@ static void serial_rx_task(void *pvParameters) {
     free(line_buffer);
 }
 
-esp_err_t serial_protocol_init(get_pid_params_cb get_cb, set_pid_params_cb set_cb) {
-    get_pid_params = get_cb;
-    set_pid_params = set_cb;
+esp_err_t serial_protocol_init() {
 
     // Create mutex
     params_mutex = xSemaphoreCreateMutex();
