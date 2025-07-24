@@ -22,12 +22,12 @@ const float RIGHT_ON_THRESH = -5.0f;
 const float LEFT_OFF_THRESH = 10.0f;
 const float RIGHT_OFF_THRESH = -10.0f;
 const float SETPOINT = 0.0f;
-const float MAX_ADC_READING_MV = 2400.0f;
-const float MIN_ADC_READING_MV = 1700.0f;
+const float MAX_ADC_READING_MV = 2500.0f;
+const float MIN_ADC_READING_MV = 1900.0f;
 
 static const char *TAG = "drive_system";
 
-static drive_system_params_t drive_params;
+static drive_sys_params_t drive_params;
 
 /**
  * Task to line follow (ir 1 is left ir 2 is right)
@@ -72,6 +72,7 @@ static void line_following_task(void *pvParameters)
 
         if (line_position > RIGHT_ON_THRESH && line_position < LEFT_ON_THRESH 
             && ir1_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
+            && ir1_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
         {
 
             state = ON_LINE_STATE;
@@ -86,7 +87,7 @@ static void line_following_task(void *pvParameters)
         {
 
             state = RIGHT_LINE_STATE;
-            magnitude *= 0.8f; // Small slow down (tune as needed) NOTE: prob not need
+            magnitude *= 0.8f; // Small slow down (tune as needed) NOTE: prob not needed
         }
         else if ((state == LEFT_LINE_STATE || state == LEFT_HOLYFUCK_LINE_STATE) 
             && ir1_mv <= MAX_ADC_READING_MV / 2.0 && ir2_mv <= MAX_ADC_READING_MV / 2.0)
@@ -94,25 +95,24 @@ static void line_following_task(void *pvParameters)
 
             state = LEFT_HOLYFUCK_LINE_STATE;
             magnitude = 0.0f; // Stop forward motion
-            direction = 0.7f; // Stop PID control and slowley turn right at a constant rate
+            direction = -0.7f; // Stop PID control and slowly turn right at a constant rate
         }
         else if ((state == RIGHT_LINE_STATE || state == RIGHT_HOLYFUCK_LINE_STATE) 
+            && ir1_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
             && ir1_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
         {
 
             state = RIGHT_HOLYFUCK_LINE_STATE;
             magnitude = 0.0f; // Stop forward motion
-            direction = 0.7f; // Stop PID control and slowley turn left at a constant rate
+            direction = 0.7f; // Stop PID control and slowly turn left at a constant rate
         }
-        else
-        {
-
-            ESP_LOGI(TAG, "Line following state logic error");
+        else {
+            // ESP_LOGI(TAG, "Line following state logic error");
             state = ERROR_STATE;
         }
 
-        ESP_LOGI(TAG, "Line position: %f, direction: %f, mag: %f", line_position, direction,
-            magnitude);
+        // ESP_LOGI(TAG, "Line position: %f, direction: %f, mag: %f", line_position, direction,
+        //     magnitude);
         
         // Update motor control
         set_motor_control(drive_params.motors, magnitude, direction);
@@ -123,26 +123,24 @@ static void line_following_task(void *pvParameters)
 }
 
 // Initialize drive system
-esp_err_t drive_system_init(PID *pid_controller, h_bridge_handle_t *motors, 
-    float *magnitude, bool *motor_enable, uint32_t sample_period_ms, ir_sensor_t ir1, ir_sensor_t ir2) 
+esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
 {
 
-    if (!pid_controller || !motors || !magnitude || !motor_enable)
-    {
+    if (!drive_sys_params->pid_controller || !drive_sys_params->motors || !drive_sys_params->magnitude || !drive_sys_params->motor_enable){
         ESP_LOGE(TAG, "Invalid parameters provided to drive_system_init");
         return ESP_ERR_INVALID_ARG;
     }
 
     // Store parameters
-    drive_params.pid_controller = pid_controller;
-    drive_params.motors = motors;
-    drive_params.magnitude = magnitude;
-    drive_params.motor_enable = motor_enable;
-    drive_params.sample_period_ms = sample_period_ms;
-    drive_params.ir1 = ir1;
-    drive_params.ir2 = ir2;
+    drive_params.pid_controller = drive_sys_params->pid_controller;
+    drive_params.motors = drive_sys_params->motors;
+    drive_params.magnitude = drive_sys_params->magnitude;
+    drive_params.motor_enable = drive_sys_params->motor_enable;
+    drive_params.sample_period_ms = drive_sys_params->sample_period_ms;
+    drive_params.ir1 = drive_sys_params->ir1;
+    drive_params.ir2 = drive_sys_params->ir2;
 
-    ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", sample_period_ms);
+    ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", drive_sys_params->sample_period_ms);
 
     BaseType_t ret = xTaskCreate(line_following_task, "line_follow", 4096, NULL,
         5, // Priority

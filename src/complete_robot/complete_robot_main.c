@@ -25,22 +25,39 @@
 #include "serial_protocol.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_drive_train";
 
-ir_sensor_t line_follow_1_ir = {.name = "line_follow_1", /* tag that appears in the log   */
-    .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC_CHANNEL_0,                          /* GPIO25 -> CH8                 */
-    .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
-    .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
+// IR for line follow
+ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_0,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in the log   */
-    .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC_CHANNEL_3,                          /* GPIO26 -> CH9                 */
-    .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
-    .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
+ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_3,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
+
+// IR for item detection
+ir_sensor_t left_detection_ir = {.name = "detection_left",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_5,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
+ir_sensor_t right_detection_ir = {.name = "detection_right",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_0,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
 
@@ -53,46 +70,14 @@ static bool motor_enable = true;
 // Arm control hardware
 static cont_servo_handle_t arm_servo;
 static pot_handle_t arm_pot;
-static arm_control_target_t arm_target = {
-    .target_angle = 0.0f,
-    .deadband = 2.0f // Reduced from 5.0f for tighter control
-};
 
 // Vertical control hardware
 static encoder_handle_t vertical_encoder;
 static single_h_bridge_handle_t vertical_h_bridge;
 
-// Callback functions for websocket server
-static void get_pid_params(float *kp, float *ki, float *kd) {
-    if (kp)
-        *kp = drive_pid.Kp;
-    if (ki)
-        *ki = drive_pid.Ki;
-    if (kd)
-        *kd = drive_pid.Kd;
-}
-
-static void set_pid_params(float kp, float ki, float kd) {
-    drive_pid.Kp = kp;
-    drive_pid.Ki = ki;
-    drive_pid.Kd = kd;
-    ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
-}
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
-
-#if !USE_MANUAL_DRIVE
-// Line sensor input function for PID mode
-float get_line_position() {
-    // Read both IR sensors
-    ir_sensor_read(&line_follow_1_ir);
-    ir_sensor_read(&line_follow_2_ir);
-
-    float diff = (float)line_follow_1_ir.curr_v_mv - (float)line_follow_2_ir.curr_v_mv;
-    return diff / 100.0f;
-}
-#endif
 
 // Task to update control parameters from Serial
 void control_params_task(void *pvParameters) {
@@ -102,11 +87,10 @@ void control_params_task(void *pvParameters) {
             // PID params are now updated via serial callback
             drive_magnitude = params->magnitude;
 
-            // Update sensor calibration values
-            line_follow_1_ir.v_black_mv = params->v_black_mv_sensor1;
-            line_follow_1_ir.v_white_mv = params->v_white_mv_sensor1;
-            line_follow_2_ir.v_black_mv = params->v_black_mv_sensor2;
-            line_follow_2_ir.v_white_mv = params->v_white_mv_sensor2;
+            drive_pid.Kp = params->drive_kp;
+            drive_pid.Ki = params->drive_ki;
+            drive_pid.Kd = params->drive_kd;
+            //  ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
 
 #if USE_MANUAL_DRIVE
             // In manual mode, use serial control values
@@ -118,12 +102,11 @@ void control_params_task(void *pvParameters) {
             }
 
             // Update arm control target angle in manual mode
-            arm_control_set_target(params->arm_target_angle);
+            set_arm_angle(params->arm_target_angle);
+            set_arm_height(params->vertical_target_height);
+            set_claw_extension(params->extension_servo_angle);
+            set_claw_grab(params->claw_servo_angle);
 
-            // Update vertical control parameters
-            arm_control_set_vertical_target(params->vertical_target_height);
-            arm_control_set_vertical_duty_cycles(
-                params->vertical_up_duty, params->vertical_down_duty);
 
             // Check for home vertical request
             if (params->home_vertical_request) {
@@ -131,10 +114,6 @@ void control_params_task(void *pvParameters) {
                 arm_control_home_vertical();
                 params->home_vertical_request = false; // Clear the flag
             }
-
-            // Update servo angles
-            arm_control_set_claw_servo_angle(params->claw_servo_angle);
-            arm_control_set_extension_servo_angle(params->extension_servo_angle);
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }
@@ -144,11 +123,13 @@ void control_params_task(void *pvParameters) {
 // Task to broadcast telemetry data
 void telemetry_task(void *pvParameters) {
     while (1) {
-#if USE_MANUAL_DRIVE
+
         // in manual drive, we need the ability to read the line sensors which doesnt happen since the drive system task is not running
-        ir_sensor_read(&line_follow_1_ir);
-        ir_sensor_read(&line_follow_2_ir);
-#endif
+        ir_sensor_read(&left_line_follow_ir);
+        ir_sensor_read(&right_line_follow_ir);
+        ir_sensor_read(&left_detection_ir);
+        ir_sensor_read(&right_detection_ir);
+
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -165,22 +146,38 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
 
         // IR sensor data
-        cJSON_AddNumberToObject(telemetry, "sensor1_mv", line_follow_1_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "sensor1_percentage", line_follow_1_ir.curr_percentage);
-        cJSON_AddNumberToObject(telemetry, "sensor2_mv", line_follow_2_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "sensor2_percentage", line_follow_2_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_left_mv", left_line_follow_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_left_percentage", left_line_follow_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_right_percentage", right_line_follow_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_left_detection_percentage", left_detection_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_right_detection_percentage", right_detection_ir.curr_percentage);
+
+        // drive PID
+        cJSON_AddNumberToObject(telemetry, "drive_kp", drive_pid.Kp);
+        cJSON_AddNumberToObject(telemetry, "drive_ki", drive_pid.Ki);
+        cJSON_AddNumberToObject(telemetry, "drive_kd", drive_pid.Kd);
 
         // Arm control data
         float arm_current_angle = 0.0f;
         float arm_target_angle = 0.0f;
-        arm_control_get_status(&arm_current_angle, &arm_target_angle);
-        cJSON_AddNumberToObject(telemetry, "arm_current_angle", arm_current_angle);
-        cJSON_AddNumberToObject(telemetry, "arm_target_angle", arm_target_angle);
-
-        // Vertical control data
         float vertical_current_height = 0.0f;
         float vertical_target_height = 0.0f;
-        arm_control_get_vertical_status(&vertical_current_height, &vertical_target_height);
+        float claw_servo_angle = 0.0f;
+        float extension_servo_angle = 0.0f;
+        arm_control_get_status(
+            &arm_current_angle,
+            &arm_target_angle,
+            &vertical_current_height,
+            &vertical_target_height,
+            &claw_servo_angle,
+            &extension_servo_angle
+            );
+
+        cJSON_AddNumberToObject(telemetry, "arm_current_angle", arm_current_angle);
+        cJSON_AddNumberToObject(telemetry, "arm_target_angle", arm_target_angle);
         cJSON_AddNumberToObject(telemetry, "vertical_current_height", vertical_current_height);
         cJSON_AddNumberToObject(telemetry, "vertical_target_height", vertical_target_height);
         
@@ -195,11 +192,6 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "encoder_position", encoder_position);
         cJSON_AddNumberToObject(telemetry, "encoder_invalid", invalid_count);
         cJSON_AddNumberToObject(telemetry, "encoder_valid", encoder_interrupts - invalid_count);
-
-        // Servo control data
-        float claw_servo_angle = 0.0f;
-        float extension_servo_angle = 0.0f;
-        arm_control_get_servo_angles(&claw_servo_angle, &extension_servo_angle);
         cJSON_AddNumberToObject(telemetry, "claw_servo_angle", claw_servo_angle);
         cJSON_AddNumberToObject(telemetry, "extension_servo_angle", extension_servo_angle);
 
@@ -207,6 +199,7 @@ void telemetry_task(void *pvParameters) {
 
         // Control parameters
         cJSON *config_options = cJSON_CreateObject();
+        cJSON_AddNumberToObject(config_options, "drive_kd", drive_pid.Kd);
         cJSON_AddNumberToObject(config_options, "drive_kp", drive_pid.Kp);
         cJSON_AddNumberToObject(config_options, "drive_ki", drive_pid.Ki);
         cJSON_AddNumberToObject(config_options, "error", drive_pid.error);
@@ -255,9 +248,14 @@ void app_main(void) {
         return;
     }
 
-    // Initialize Serial Protocol instead of WiFi
+    // Initialize IR sensors
+    ir_sensor_init(&left_line_follow_ir);
+    ir_sensor_init(&right_line_follow_ir);
+    ir_sensor_init(&left_detection_ir);
+    ir_sensor_init(&right_detection_ir);
+
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
-    esp_err_t serial_ret = serial_protocol_init(get_pid_params, set_pid_params);
+    esp_err_t serial_ret = serial_protocol_init();
     if (serial_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize serial protocol: %s", esp_err_to_name(serial_ret));
     }
@@ -304,47 +302,19 @@ void app_main(void) {
     };
     pid_init(&drive_pid, &pid_cfg);
 
-    // Initialize autonomous control instead of drive system
-    autonomous_config_t auto_config = {.drive_motors = &drive_motors,
-        .line_pid = &drive_pid,
-        .drive_magnitude = &drive_magnitude,
+    drive_sys_params_t drive_sys_params = {
+        .pid_controller = &drive_pid,
+        .motors = &drive_motors,
+        .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
-        .get_line_position = get_line_position};
+        .sample_period_ms = 10,
+          .ir1 = left_line_follow_ir, // left
+          .ir2 = right_line_follow_ir // right
+      };
 
-    esp_err_t auto_ret = autonomous_control_init(&auto_config);
-    if (auto_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize autonomous control");
-    } else {
-        ESP_LOGI(TAG, "Autonomous control initialized");
+    drive_sys_init(&drive_sys_params);
 
-        // Example autonomous sequence - customize this!
-        robot_action_t example_sequence[] = {// Follow line for 2 seconds at speed 1.0
-            {.state = STATE_LINE_FOLLOW,
-                .params.line_follow = {.duration_ms = 2000, .magnitude = 1.0f}},
-            // Turn 90 degrees right
-            {.state = STATE_TURN_TO_ANGLE, .params.turn = {.turn_degrees = 90.0f, .speed = 1.0f}},
-            // Move arm to 45 degrees
-            {.state = STATE_MOVE_ARM,
-                .params.arm_move = {.target_angle = 45.0f, .timeout_ms = 3000}},
-            // Wait 1 second
-            {.state = STATE_WAIT, .params.wait = {.wait_time_ms = 1000}},
-            // Follow line for 3 seconds at speed 0.8
-            {.state = STATE_LINE_FOLLOW,
-                .params.line_follow = {.duration_ms = 3000, .magnitude = 0.8f}}};
-
-        // Start the example sequence
-        autonomous_start_sequence(
-            example_sequence, sizeof(example_sequence) / sizeof(robot_action_t));
-    }
 #endif // USE_MANUAL_DRIVE
-
-    // Initialize IR sensors
-    ir_sensor_init(&line_follow_1_ir);
-    ir_sensor_init(&line_follow_2_ir);
-    
-    // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
-    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
@@ -373,12 +343,7 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize arm servo: %s", esp_err_to_name(cont_servo_ret));
     }
 
-    esp_err_t arm_ret = arm_control_init(&arm_servo, &arm_pot, &arm_target, 20); // 20ms = 50Hz
-    if (arm_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize arm control: %s", esp_err_to_name(arm_ret));
-    } else {
-        ESP_LOGI(TAG, "Arm control initialized successfully");
-    }
+
 
     // Initialize vertical control hardware
     // Configure encoder for vertical position
@@ -410,27 +375,6 @@ void app_main(void) {
             TAG, "Failed to initialize vertical H-bridge: %s", esp_err_to_name(vertical_h_ret));
     }
 
-    // Initialize vertical control with default parameters
-    vertical_control_target_t vertical_target = {
-        .target_height = 0.0f,
-        .deadband = 5.0f,
-        .up_duty_cycle = 0.9f,  // 90% duty cycle for up movement
-        .down_duty_cycle = 0.9f // 90% duty cycle for down movement
-    };
-
-    esp_err_t vertical_ret = arm_control_init_vertical(&vertical_encoder, &vertical_h_bridge,
-        GPIO_NUM_21, // Limit switch pin
-        &vertical_target);
-
-    if (vertical_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize vertical control: %s", esp_err_to_name(vertical_ret));
-    } else {
-        ESP_LOGI(TAG, "Vertical control initialized successfully");
-        // home the vertical axis on startup
-        // arm_control_home_vertical();
-    }
-
-    // Initialize MG90S servos
     ESP_LOGI(TAG, "Initializing MG90S servos...");
 
     // Claw servo on GPIO 7
@@ -445,10 +389,6 @@ void app_main(void) {
     esp_err_t claw_ret = mg90s_init(&claw_servo_config, &claw_servo);
     if (claw_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize claw servo: %s", esp_err_to_name(claw_ret));
-    } else {
-        g_claw_servo_handle = &claw_servo;
-        mg90s_set_angle(&claw_servo, 90.0f); // Center position
-        ESP_LOGI(TAG, "Claw servo initialized on GPIO 7");
     }
 
     // Extension servo
@@ -463,20 +403,34 @@ void app_main(void) {
     esp_err_t extension_ret = mg90s_init(&extension_servo_config, &extension_servo);
     if (extension_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
-    } else {
-        g_extension_servo_handle = &extension_servo;
-        mg90s_set_angle(&extension_servo, 90.0f); // Center position
-        ESP_LOGI(TAG, "Extension servo initialized on GPIO 8");
-
-        // Test servo movement
-        ESP_LOGI(TAG, "Testing extension servo movement...");
-        vTaskDelay(pdMS_TO_TICKS(500));
-        mg90s_set_angle(&extension_servo, 0.0f);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        mg90s_set_angle(&extension_servo, 180.0f);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        mg90s_set_angle(&extension_servo, 90.0f);
     }
+
+
+    static arm_control_config_t arm_config = {
+        .servo = &arm_servo,
+        .pot = &arm_pot,
+        .encoder = &vertical_encoder,
+        .h_bridge = &vertical_h_bridge,
+        .grab_servo = &claw_servo,
+        .extension_servo = &extension_servo,
+        .limit_switch_pin = GPIO_NUM_37, // Limit switch pin
+        .sample_period_ms = 20, // 50Hz control loop
+        .config_mutex = NULL,
+        .homed = false,
+        .rotational_deadband = 3.0f, // 3 degrees deadband for rotation
+        .vertical_deadband = 10.0f, // 10 units deadband for vertical movement
+        .vertical_duty_cycle = 0.7f, // 50% duty cycle for upward movement
+        .target = {
+            .vertical_target = 0.0f,
+            .rotation_target = 0.0f,
+            .claw_target_extension = 0.0f,
+            .claw_target_opening = 0.0f
+        }
+    };
+
+    arm_config.config_mutex = xSemaphoreCreateMutex();
+
+    arm_control_init(&arm_config);
 }
 
 #endif // COMPLETE_ROBOT
