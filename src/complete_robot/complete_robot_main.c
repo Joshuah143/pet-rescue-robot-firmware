@@ -29,18 +29,35 @@
 
 const char *TAG = "main_drive_train";
 
-ir_sensor_t line_follow_1_ir = {.name = "line_follow_1", /* tag that appears in the log   */
-    .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC_CHANNEL_0,                          /* GPIO25 -> CH8                 */
-    .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
-    .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
+// IR for line follow
+ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_0,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-ir_sensor_t line_follow_2_ir = {.name = "line_follow_2", /* tag that appears in the log   */
-    .adc_unit = ADC_UNIT_1,                              /* because GPIO25 lives on ADC2  */
-    .analog_ch = ADC_CHANNEL_3,                          /* GPIO26 -> CH9                 */
-    .bitwidth = ADC_BITWIDTH_12,                         /* 0-4095                        */
-    .atten = ADC_ATTEN_DB_11,                            /* full 0-3.3 V scale            */
+ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_3,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
+
+// IR for item detection
+ir_sensor_t left_detection_ir = {.name = "detection_left",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_5,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
+ir_sensor_t right_detection_ir = {.name = "detection_right",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_0,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
 
@@ -57,17 +74,6 @@ static pot_handle_t arm_pot;
 // Vertical control hardware
 static encoder_handle_t vertical_encoder;
 static single_h_bridge_handle_t vertical_h_bridge;
-
-// Callback functions for websocket server
-static void get_pid_params(float *kp, float *ki, float *kd) {
-    if (kp)
-        *kp = drive_pid.Kp;
-    if (ki)
-        *ki = drive_pid.Ki;
-    if (kd)
-        *kd = drive_pid.Kd;
-}
-
 
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
@@ -117,11 +123,13 @@ void control_params_task(void *pvParameters) {
 // Task to broadcast telemetry data
 void telemetry_task(void *pvParameters) {
     while (1) {
-#if USE_MANUAL_DRIVE
+
         // in manual drive, we need the ability to read the line sensors which doesnt happen since the drive system task is not running
-        ir_sensor_read(&line_follow_1_ir);
-        ir_sensor_read(&line_follow_2_ir);
-#endif
+        ir_sensor_read(&left_line_follow_ir);
+        ir_sensor_read(&right_line_follow_ir);
+        ir_sensor_read(&left_detection_ir);
+        ir_sensor_read(&right_detection_ir);
+
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -138,10 +146,19 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
 
         // IR sensor data
-        cJSON_AddNumberToObject(telemetry, "sensor1_mv", line_follow_1_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "sensor1_percentage", line_follow_1_ir.curr_percentage);
-        cJSON_AddNumberToObject(telemetry, "sensor2_mv", line_follow_2_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "sensor2_percentage", line_follow_2_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_left_mv", left_line_follow_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_left_percentage", left_line_follow_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_right_percentage", right_line_follow_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_left_detection_percentage", left_detection_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "ir_right_detection_percentage", right_detection_ir.curr_percentage);
+
+        // drive PID
+        cJSON_AddNumberToObject(telemetry, "drive_kp", drive_pid.Kp);
+        cJSON_AddNumberToObject(telemetry, "drive_ki", drive_pid.Ki);
+        cJSON_AddNumberToObject(telemetry, "drive_kd", drive_pid.Kd);
 
         // Arm control data
         float arm_current_angle = 0.0f;
@@ -232,8 +249,10 @@ void app_main(void) {
     }
 
     // Initialize IR sensors
-    ir_sensor_init(&line_follow_1_ir);
-    ir_sensor_init(&line_follow_2_ir);
+    ir_sensor_init(&left_line_follow_ir);
+    ir_sensor_init(&right_line_follow_ir);
+    ir_sensor_init(&left_detection_ir);
+    ir_sensor_init(&right_detection_ir);
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
     esp_err_t serial_ret = serial_protocol_init();
@@ -289,8 +308,8 @@ void app_main(void) {
         .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
         .sample_period_ms = 10,
-          .ir1 = line_follow_1_ir, // left
-          .ir2 = line_follow_2_ir // right
+          .ir1 = left_line_follow_ir, // left
+          .ir2 = right_line_follow_ir // right
       };
 
     drive_sys_init(&drive_sys_params);
