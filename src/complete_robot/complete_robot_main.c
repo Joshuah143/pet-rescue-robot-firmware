@@ -281,8 +281,6 @@ void app_main(void) {
 
     esp_err_t ret = h_bridge_init(&drive_motors, &config);
 
-    vTaskDelay(pdMS_TO_TICKS(1000)); // Delay to get logs outputting
-
     if (ret == ESP_OK) {
         ESP_LOGI(TAG, "Drive motors initialized");
         set_motor_control(&drive_motors, 0, 0);
@@ -344,6 +342,10 @@ void app_main(void) {
     ir_sensor_init(&line_follow_1_ir);
     ir_sensor_init(&line_follow_2_ir);
     
+    // Create control and telemetry tasks for serial communication
+    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);

@@ -57,7 +57,6 @@ static void line_following_task(void *pvParameters)
 
     while (1) 
     {
-        
         // Update magnitude
         float magnitude = *drive_params.magnitude;
 
