@@ -1,6 +1,3 @@
-//
-// Created by Joshua Himmens on 2025-06-12.
-//
 #ifdef COMPLETE_ROBOT
 
 #include "esp_adc/adc_oneshot.h"
@@ -297,8 +294,8 @@ void app_main(void) {
         .Kp = 0.02f,
         .Ki = 0.0f,
         .Kd = 0.0f,
-        .out_min = -2.0f, // Limit turn rate
-        .out_max = 2.0f   // Limit turn rate
+        .out_min = -0.6f, // Limit turn rate
+        .out_max = 0.6f   // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
 

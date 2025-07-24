@@ -16,14 +16,15 @@ typedef enum {
     ERROR_STATE
 } line_follow_state_t;
 
-// Internal Line Following constants (tune these experimentally)
-const float LEFT_ON_THRESH = 5.0f;
-const float RIGHT_ON_THRESH = -5.0f;
-const float LEFT_OFF_THRESH = 10.0f;
-const float RIGHT_OFF_THRESH = -10.0f;
+// Internal Line Following constants (tune these based on surface)
+const float LEFT_ON_THRESH = 300.0f;
+const float RIGHT_ON_THRESH = -300.0f;
+const float LEFT_OFF_THRESH = 800.0f;
+const float RIGHT_OFF_THRESH = -800.0f;
 const float SETPOINT = 0.0f;
-const float MAX_ADC_READING_MV = 2500.0f;
-const float MIN_ADC_READING_MV = 1900.0f;
+const float MAX_ADC_READING_MV = 2400.0f;
+const float MIN_ADC_READING_MV = 1800.0f;
+const float MID = (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0;
 
 static const char *TAG = "drive_system";
 
@@ -70,45 +71,43 @@ static void line_following_task(void *pvParameters)
         // Compute PID output for direction control
         float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
 
-        if (line_position > RIGHT_ON_THRESH && line_position < LEFT_ON_THRESH 
-            && ir1_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
-            && ir1_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
-        {
+        /* 0) both sensors see floor  ------------------------------------ */
+        if (ir1_mv <= MID && ir2_mv <= MID) {
+            if (state == LEFT_LINE_STATE || state == LEFT_HOLYFUCK_LINE_STATE) {                 // last saw tape left
+                state     = LEFT_HOLYFUCK_LINE_STATE;
+                direction = -0.6f;                    // spin right
+            } else {
+                state     = RIGHT_HOLYFUCK_LINE_STATE;
+                direction = 0.6f;                     // spin left
+            }
+        }
 
+        /* 1) centred on tape -------------------------------------------- */
+        else if (line_position >= RIGHT_ON_THRESH && line_position <= LEFT_ON_THRESH &&
+                ir1_mv >= MID + 200 && ir2_mv >= MID + 200)
+        {
             state = ON_LINE_STATE;
         }
-        else if (line_position >= LEFT_ON_THRESH && line_position < LEFT_OFF_THRESH)
-        {
 
+        /* 2) slightly off centre ---------------------------------------- */
+        else if (line_position >  LEFT_ON_THRESH && line_position <= LEFT_OFF_THRESH) {
             state = LEFT_LINE_STATE;
-            magnitude *= 0.8f; // Small slow down (tune as needed) NOTE: prob dont need
         }
-        else if (line_position <= RIGHT_ON_THRESH && line_position > RIGHT_OFF_THRESH)
-        {
-
+        else if (line_position <  RIGHT_ON_THRESH && line_position >= RIGHT_OFF_THRESH) {
             state = RIGHT_LINE_STATE;
-            magnitude *= 0.8f; // Small slow down (tune as needed) NOTE: prob not needed
         }
-        else if ((state == LEFT_LINE_STATE || state == LEFT_HOLYFUCK_LINE_STATE) 
-            && ir1_mv <= MAX_ADC_READING_MV / 2.0 && ir2_mv <= MAX_ADC_READING_MV / 2.0)
-        {
 
-            state = LEFT_HOLYFUCK_LINE_STATE;
-            magnitude = 0.0f; // Stop forward motion
-            direction = -0.7f; // Stop PID control and slowly turn right at a constant rate
-        }
-        else if ((state == RIGHT_LINE_STATE || state == RIGHT_HOLYFUCK_LINE_STATE) 
-            && ir1_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
-            && ir1_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
-        {
-
-            state = RIGHT_HOLYFUCK_LINE_STATE;
-            magnitude = 0.0f; // Stop forward motion
-            direction = 0.7f; // Stop PID control and slowly turn left at a constant rate
-        }
+        /* 3) far off (single sensor on tape only) ----------------------- */
         else {
-            // ESP_LOGI(TAG, "Line following state logic error");
-            state = ERROR_STATE;
+            /* We’re outside ±LEFT_OFF/RIGHT_OFF but not both_off_tape yet.
+            Re‑use the hard‑turn logic: */
+            if (line_position > 0) {
+                state     = LEFT_HOLYFUCK_LINE_STATE;
+                direction = -0.6f;
+            } else {
+                state     = RIGHT_HOLYFUCK_LINE_STATE;
+                direction = 0.6f;
+            }
         }
 
         // ESP_LOGI(TAG, "Line position: %f, direction: %f, mag: %f", line_position, direction,

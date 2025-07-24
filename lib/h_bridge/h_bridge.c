@@ -96,12 +96,23 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
     // Left motor = speed + direction
     // Right motor = speed - direction
 
-    float left_motor_speed = speed + direction; 
+    float left_motor_speed  = speed + direction;
     float right_motor_speed = speed - direction;
 
-    // Clamp values to valid range [-0.98, 0.98] - the driver has issues with 1.0
-    left_motor_speed = fmaxf(-0.98f, fminf(0.98f, left_motor_speed));
-    right_motor_speed = fmaxf(-0.98f, fminf(0.98f, right_motor_speed));
+    /* 1)  Shift upward whenever either wheel would go negative -------- */
+    float min_val = fminf(left_motor_speed, right_motor_speed);
+    if (min_val < 0.0f) {
+        left_motor_speed  -= min_val;   // add |min_val| to both
+        right_motor_speed -= min_val;   // smallest one becomes 0
+    }
+
+    /* 2)  Uniformly scale down if we now exceed the 0.98 ceiling ------- */
+    float max_val = fmaxf(left_motor_speed, right_motor_speed);
+    if (max_val > 0.98f) {
+        float scale = 0.98f / max_val;
+        left_motor_speed  *= scale;
+        right_motor_speed *= scale;
+    }
 
     ESP_LOGD(TAG, "Motor control - Speed: %.2f, Direction: %.2f -> Left: %.2f, Right: %.2f", speed,
         direction, left_motor_speed, right_motor_speed);
