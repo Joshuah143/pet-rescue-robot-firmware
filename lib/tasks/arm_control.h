@@ -19,7 +19,7 @@ typedef struct {
 
 typedef struct {
     targets_t target;  // Current control targets
-    SemaphoreHandle_t target_mutex;  // Mutex for thread-safe access to targets
+    SemaphoreHandle_t config_mutex;  // Mutex for thread-safe access to targets
 
     // All
     const uint32_t sample_period_ms;
@@ -52,5 +52,10 @@ esp_err_t set_claw_grab(float target_angle_degrees); // [0, 180] degrees for cla
 esp_err_t set_claw_extension(float target_extension_degrees); // [0, 180] degrees for claw servo
 
 esp_err_t arm_control_home_vertical(void);
+
+// get state
+esp_err_t arm_control_get_status(float *current_angle_degrees, float *target_angle_degrees, 
+                                float *current_height, float *target_height,
+                                float *claw_grab_angle, float *claw_extension_angle);
 
 #endif // ARM_CONTROL_H

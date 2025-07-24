@@ -8,7 +8,6 @@
 static const char *TAG = "arm_control";
 static arm_control_config_t *arm_control_config;
 
-
 noreturn static void arm_control_task(void *pvParameters) {
     ESP_LOGI(TAG, "Arm control task started");
 
@@ -20,13 +19,13 @@ noreturn static void arm_control_task(void *pvParameters) {
         float target_claw_extension = 0.0f;
         float target_claw_grab = 0.0f;
 
-        if (xSemaphoreTake(arm_control_config->target_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        if (xSemaphoreTake(arm_control_config->config_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
             target_horizontal_angle = arm_control_config->target.rotation_target;
             target_height = arm_control_config->target.vertical_target;
             target_claw_extension = arm_control_config->target.claw_target_extension;
             target_claw_grab = arm_control_config->target.claw_target_opening;
 
-            xSemaphoreGive(arm_control_config->target_mutex);
+            xSemaphoreGive(arm_control_config->config_mutex);
         }
 
         // Horizontal arm control
@@ -61,17 +60,16 @@ noreturn static void arm_control_task(void *pvParameters) {
             float vertical_motor_duty = 0.0f;
 
             // Get target values under mutex protection
-            if (xSemaphoreTake(arm_control_config->target_mutex, portMAX_DELAY) == pdTRUE) {
+            if (xSemaphoreTake(arm_control_config->config_mutex, portMAX_DELAY) == pdTRUE) {
                 vertical_motor_duty = arm_control_config->vertical_duty_cycle;
                 target_height = arm_control_config->target.vertical_target;
-                xSemaphoreGive(arm_control_config->target_mutex);
+                xSemaphoreGive(arm_control_config->config_mutex);
             }
 
             const float current_height = (float) encoder_get_position(arm_control_config->encoder);
 
-            if (current_height <= 0) {
-                ESP_LOG_ERROR("Current height is zero or negative, cannot control vertical movement");
-                vertical_motor_speed = vertical_motor_duty; // move up to avoid hitting the ground
+            if (current_height < 0) {
+                vertical_motor_speed = vertical_motor_duty; // move up to avoid negative position
             } else {
                 const float height_error = target_height - current_height;
 
@@ -86,12 +84,16 @@ noreturn static void arm_control_task(void *pvParameters) {
                 }
             }
 
-            single_h_bridge_set_speed(arm_control_config->h_bridge, vertical_motor_speed);
+            const esp_err_t esp_err = single_h_bridge_set_speed(arm_control_config->h_bridge, vertical_motor_speed);
+            if (esp_err != ESP_OK) {
+                ESP_LOGE(TAG, "Failed to set h_bridge speed: %s", esp_err_to_name(esp_err));
+            }
         }
 
         if (gpio_get_level(arm_control_config->limit_switch_pin) == 1) {
             arm_control_config->homed = true;
             arm_control_config->encoder->position = 0; // Reset position on home
+            ESP_LOGW(TAG, "Vertical arm homed successfully");
         }
 
         // Claw servos
@@ -108,7 +110,7 @@ esp_err_t arm_control_init(arm_control_config_t *config) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (config->target_mutex == NULL) {
+    if (config->config_mutex == NULL) {
         ESP_LOGE(TAG, "Target mutex is NULL");
         return ESP_ERR_INVALID_ARG;
     }
@@ -174,13 +176,13 @@ esp_err_t set_arm_angle(const float target_angle_degrees) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    if (target_angle_degrees < -100.0f || target_angle_degrees > 100.0f) {
+    if (target_angle_degrees < -130.0f || target_angle_degrees > 100.0f) {
         return ESP_ERR_INVALID_ARG;
     }
     
-    if (xSemaphoreTake(arm_control_config->target_mutex, portMAX_DELAY) == pdTRUE) {
+    if (xSemaphoreTake(arm_control_config->config_mutex, portMAX_DELAY) == pdTRUE) {
         arm_control_config->target.rotation_target = target_angle_degrees;
-        xSemaphoreGive(arm_control_config->target_mutex);
+        xSemaphoreGive(arm_control_config->config_mutex);
         return ESP_OK;
     }
     
@@ -197,9 +199,9 @@ esp_err_t set_arm_height(const float target_vertical) {
         return ESP_ERR_INVALID_ARG;
     }
     
-    if (xSemaphoreTake(arm_control_config->target_mutex, portMAX_DELAY) == pdTRUE) {
+    if (xSemaphoreTake(arm_control_config->config_mutex, portMAX_DELAY) == pdTRUE) {
         arm_control_config->target.vertical_target = target_vertical;
-        xSemaphoreGive(arm_control_config->target_mutex);
+        xSemaphoreGive(arm_control_config->config_mutex);
         return ESP_OK;
     }
     
@@ -216,9 +218,9 @@ esp_err_t set_claw_grab(const float target_angle_degrees) {
         return ESP_ERR_INVALID_ARG;
     }
     
-    if (xSemaphoreTake(arm_control_config->target_mutex, portMAX_DELAY) == pdTRUE) {
+    if (xSemaphoreTake(arm_control_config->config_mutex, portMAX_DELAY) == pdTRUE) {
         arm_control_config->target.claw_target_opening = target_angle_degrees;
-        xSemaphoreGive(arm_control_config->target_mutex);
+        xSemaphoreGive(arm_control_config->config_mutex);
         return mg90s_set_angle(arm_control_config->grab_servo, target_angle_degrees);;
     }
     
@@ -235,9 +237,9 @@ esp_err_t set_claw_extension(const float target_extension_degrees) {
         return ESP_ERR_INVALID_ARG;
     }
     
-    if (xSemaphoreTake(arm_control_config->target_mutex, portMAX_DELAY) == pdTRUE) {
+    if (xSemaphoreTake(arm_control_config->config_mutex, portMAX_DELAY) == pdTRUE) {
         arm_control_config->target.claw_target_extension = target_extension_degrees;
-        xSemaphoreGive(arm_control_config->target_mutex);
+        xSemaphoreGive(arm_control_config->config_mutex);
         return mg90s_set_angle(arm_control_config->extension_servo, target_extension_degrees);;
     }
 
@@ -263,7 +265,7 @@ esp_err_t arm_control_home_vertical(void) {
     
     while (gpio_get_level(arm_control_config->limit_switch_pin) == 0) {
 
-        const float homing_speed = -0.3f;
+        const float homing_speed = -0.5f;
         const uint32_t timeout_ms = 10000;
 
         // Check for timeout
@@ -285,4 +287,43 @@ esp_err_t arm_control_home_vertical(void) {
     
     ESP_LOGI(TAG, "Vertical homing completed successfully");
     return ESP_OK;
+}
+
+esp_err_t arm_control_get_status(float *current_angle_degrees, float *target_angle_degrees,
+                                float *current_height, float *target_height,
+                                float *claw_grab_angle, float *claw_extension_angle) {
+    if (arm_control_config == NULL) {
+        ESP_LOGE(TAG, "Arm control not initialized");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (current_angle_degrees == NULL || target_angle_degrees == NULL ||
+        current_height == NULL || target_height == NULL ||
+        claw_grab_angle == NULL || claw_extension_angle == NULL) {
+        ESP_LOGE(TAG, "Null pointer provided for output parameters");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    // Read current angle from potentiometer
+    esp_err_t ret = pot_get_angle_degrees(arm_control_config->pot, current_angle_degrees);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to read potentiometer: %s", esp_err_to_name(ret));
+        return ret;
+    }
+
+    // Read current height from encoder
+    *current_height = (float)encoder_get_position(arm_control_config->encoder);
+
+    // Read target values with mutex protection
+    if (xSemaphoreTake(arm_control_config->config_mutex, portMAX_DELAY) == pdTRUE) {
+        *target_angle_degrees = arm_control_config->target.rotation_target;
+        *target_height = arm_control_config->target.vertical_target;
+        *claw_grab_angle = arm_control_config->target.claw_target_opening;
+        *claw_extension_angle = arm_control_config->target.claw_target_extension;
+        xSemaphoreGive(arm_control_config->config_mutex);
+        return ESP_OK;
+    }
+
+    ESP_LOGE(TAG, "Failed to acquire mutex");
+    return ESP_FAIL;
 }
