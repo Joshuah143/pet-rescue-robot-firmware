@@ -53,10 +53,6 @@ static bool motor_enable = true;
 // Arm control hardware
 static cont_servo_handle_t arm_servo;
 static pot_handle_t arm_pot;
-static arm_control_target_t arm_target = {
-    .target_angle = 0.0f,
-    .deadband = 2.0f // Reduced from 5.0f for tighter control
-};
 
 // Vertical control hardware
 static encoder_handle_t vertical_encoder;
@@ -118,12 +114,11 @@ void control_params_task(void *pvParameters) {
             }
 
             // Update arm control target angle in manual mode
-            arm_control_set_target(params->arm_target_angle);
+            set_arm_angle(params->arm_target_angle);
+            set_arm_height(params->vertical_target_height);
+            set_claw_extension(params->extension_servo_angle);
+            set_claw_grab(params->claw_servo_angle);
 
-            // Update vertical control parameters
-            arm_control_set_vertical_target(params->vertical_target_height);
-            arm_control_set_vertical_duty_cycles(
-                params->vertical_up_duty, params->vertical_down_duty);
 
             // Check for home vertical request
             if (params->home_vertical_request) {
@@ -131,10 +126,6 @@ void control_params_task(void *pvParameters) {
                 arm_control_home_vertical();
                 params->home_vertical_request = false; // Clear the flag
             }
-
-            // Update servo angles
-            arm_control_set_claw_servo_angle(params->claw_servo_angle);
-            arm_control_set_extension_servo_angle(params->extension_servo_angle);
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }
@@ -173,14 +164,21 @@ void telemetry_task(void *pvParameters) {
         // Arm control data
         float arm_current_angle = 0.0f;
         float arm_target_angle = 0.0f;
-        arm_control_get_status(&arm_current_angle, &arm_target_angle);
-        cJSON_AddNumberToObject(telemetry, "arm_current_angle", arm_current_angle);
-        cJSON_AddNumberToObject(telemetry, "arm_target_angle", arm_target_angle);
-
-        // Vertical control data
         float vertical_current_height = 0.0f;
         float vertical_target_height = 0.0f;
-        arm_control_get_vertical_status(&vertical_current_height, &vertical_target_height);
+        float claw_servo_angle = 0.0f;
+        float extension_servo_angle = 0.0f;
+        arm_control_get_status(
+            &arm_current_angle,
+            &arm_target_angle,
+            &vertical_current_height,
+            &vertical_target_height,
+            &claw_servo_angle,
+            &extension_servo_angle
+            );
+
+        cJSON_AddNumberToObject(telemetry, "arm_current_angle", arm_current_angle);
+        cJSON_AddNumberToObject(telemetry, "arm_target_angle", arm_target_angle);
         cJSON_AddNumberToObject(telemetry, "vertical_current_height", vertical_current_height);
         cJSON_AddNumberToObject(telemetry, "vertical_target_height", vertical_target_height);
         
@@ -195,11 +193,6 @@ void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "encoder_position", encoder_position);
         cJSON_AddNumberToObject(telemetry, "encoder_invalid", invalid_count);
         cJSON_AddNumberToObject(telemetry, "encoder_valid", encoder_interrupts - invalid_count);
-
-        // Servo control data
-        float claw_servo_angle = 0.0f;
-        float extension_servo_angle = 0.0f;
-        arm_control_get_servo_angles(&claw_servo_angle, &extension_servo_angle);
         cJSON_AddNumberToObject(telemetry, "claw_servo_angle", claw_servo_angle);
         cJSON_AddNumberToObject(telemetry, "extension_servo_angle", extension_servo_angle);
 
@@ -369,12 +362,7 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize arm servo: %s", esp_err_to_name(cont_servo_ret));
     }
 
-    esp_err_t arm_ret = arm_control_init(&arm_servo, &arm_pot, &arm_target, 20); // 20ms = 50Hz
-    if (arm_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize arm control: %s", esp_err_to_name(arm_ret));
-    } else {
-        ESP_LOGI(TAG, "Arm control initialized successfully");
-    }
+
 
     // Initialize vertical control hardware
     // Configure encoder for vertical position
@@ -406,27 +394,6 @@ void app_main(void) {
             TAG, "Failed to initialize vertical H-bridge: %s", esp_err_to_name(vertical_h_ret));
     }
 
-    // Initialize vertical control with default parameters
-    vertical_control_target_t vertical_target = {
-        .target_height = 0.0f,
-        .deadband = 5.0f,
-        .up_duty_cycle = 0.9f,  // 90% duty cycle for up movement
-        .down_duty_cycle = 0.9f // 90% duty cycle for down movement
-    };
-
-    esp_err_t vertical_ret = arm_control_init_vertical(&vertical_encoder, &vertical_h_bridge,
-        GPIO_NUM_21, // Limit switch pin
-        &vertical_target);
-
-    if (vertical_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize vertical control: %s", esp_err_to_name(vertical_ret));
-    } else {
-        ESP_LOGI(TAG, "Vertical control initialized successfully");
-        // home the vertical axis on startup
-        // arm_control_home_vertical();
-    }
-
-    // Initialize MG90S servos
     ESP_LOGI(TAG, "Initializing MG90S servos...");
 
     // Claw servo on GPIO 7
@@ -441,10 +408,6 @@ void app_main(void) {
     esp_err_t claw_ret = mg90s_init(&claw_servo_config, &claw_servo);
     if (claw_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize claw servo: %s", esp_err_to_name(claw_ret));
-    } else {
-        g_claw_servo_handle = &claw_servo;
-        mg90s_set_angle(&claw_servo, 90.0f); // Center position
-        ESP_LOGI(TAG, "Claw servo initialized on GPIO 7");
     }
 
     // Extension servo
@@ -459,20 +422,34 @@ void app_main(void) {
     esp_err_t extension_ret = mg90s_init(&extension_servo_config, &extension_servo);
     if (extension_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
-    } else {
-        g_extension_servo_handle = &extension_servo;
-        mg90s_set_angle(&extension_servo, 90.0f); // Center position
-        ESP_LOGI(TAG, "Extension servo initialized on GPIO 8");
-
-        // Test servo movement
-        ESP_LOGI(TAG, "Testing extension servo movement...");
-        vTaskDelay(pdMS_TO_TICKS(500));
-        mg90s_set_angle(&extension_servo, 0.0f);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        mg90s_set_angle(&extension_servo, 180.0f);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        mg90s_set_angle(&extension_servo, 90.0f);
     }
+
+
+    static arm_control_config_t arm_config = {
+        .servo = &arm_servo,
+        .pot = &arm_pot,
+        .encoder = &vertical_encoder,
+        .h_bridge = &vertical_h_bridge,
+        .grab_servo = &claw_servo,
+        .extension_servo = &extension_servo,
+        .limit_switch_pin = GPIO_NUM_37, // Limit switch pin
+        .sample_period_ms = 20, // 50Hz control loop
+        .config_mutex = NULL,
+        .homed = false,
+        .rotational_deadband = 3.0f, // 3 degrees deadband for rotation
+        .vertical_deadband = 10.0f, // 10 units deadband for vertical movement
+        .vertical_duty_cycle = 0.7f, // 50% duty cycle for upward movement
+        .target = {
+            .vertical_target = 0.0f,
+            .rotation_target = 0.0f,
+            .claw_target_extension = 0.0f,
+            .claw_target_opening = 0.0f
+        }
+    };
+
+    arm_config.config_mutex = xSemaphoreCreateMutex();
+
+    arm_control_init(&arm_config);
 }
 
 #endif // COMPLETE_ROBOT
