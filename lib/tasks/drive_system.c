@@ -22,14 +22,15 @@ const float RIGHT_ON_THRESH = -5.0f;
 const float LEFT_OFF_THRESH = 10.0f;
 const float RIGHT_OFF_THRESH = -10.0f;
 const float SETPOINT = 0.0f;
-const float MAX_ADC_READING_MV = 3300.0f;
+const float MAX_ADC_READING_MV = 2400.0f;
+const float MIN_ADC_READING_MV = 1700.0f;
 
 static const char *TAG = "drive_system";
 
 static drive_system_params_t drive_params;
 
 /**
- * Task to line follow
+ * Task to line follow (ir 1 is left ir 2 is right)
  * 
  * LOGIC: 
  * ON_LINE_STATE: both sensors are reading voltage values that corrispond to reading 
@@ -51,8 +52,8 @@ static void line_following_task(void *pvParameters)
 
     TickType_t last_wake_time = xTaskGetTickCount();
 
-    // Initialize line following state
-    line_follow_state_t state;
+    // Initialize line following state ON_LINE_STATE
+    line_follow_state_t state = ON_LINE_STATE;
 
     while (1) 
     {
@@ -71,7 +72,7 @@ static void line_following_task(void *pvParameters)
         float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
 
         if (line_position > RIGHT_ON_THRESH && line_position < LEFT_ON_THRESH 
-            && ir1_mv > MAX_ADC_READING_MV / 2.0 && ir2_mv > MAX_ADC_READING_MV / 2.0)
+            && ir1_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
         {
 
             state = ON_LINE_STATE;
@@ -97,7 +98,7 @@ static void line_following_task(void *pvParameters)
             direction = 0.7f; // Stop PID control and slowley turn right at a constant rate
         }
         else if ((state == RIGHT_LINE_STATE || state == RIGHT_HOLYFUCK_LINE_STATE) 
-            && ir1_mv <= MAX_ADC_READING_MV / 2.0 && ir2_mv <= MAX_ADC_READING_MV / 2.0)
+            && ir1_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
         {
 
             state = RIGHT_HOLYFUCK_LINE_STATE;

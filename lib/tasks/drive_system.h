@@ -4,6 +4,7 @@
 #include "esp_err.h"
 #include "h_bridge.h"
 #include "pid.h"
+#include "irs.h"
 #include <stdbool.h>
 
 // Type definitions
