@@ -52,11 +52,10 @@ static void line_following_task(void *pvParameters)
     TickType_t last_wake_time = xTaskGetTickCount();
 
     // Initialize line following state
-    line_follow_state_t state;
+    line_follow_state_t state = ON_LINE_STATE;
 
     while (1) 
     {
-        
         // Update magnitude
         float magnitude = *drive_params.magnitude;
 
