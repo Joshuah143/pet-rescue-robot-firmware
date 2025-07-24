@@ -82,7 +82,7 @@ class RobotControlGUI:
         # Vertical height control
         ttk.Label(control_frame, text="Vertical Height:").grid(row=3, column=0, sticky="w")
         self.vertical_height_var = tk.DoubleVar(value=0)
-        self.vertical_height_scale = ttk.Scale(control_frame, from_=-20, to=5000, variable=self.vertical_height_var,
+        self.vertical_height_scale = ttk.Scale(control_frame, from_=0, to=5000, variable=self.vertical_height_var,
                                              command=self.on_control_change, orient="horizontal", length=200)
         self.vertical_height_scale.grid(row=3, column=1, padx=5)
         self.vertical_height_label = ttk.Label(control_frame, text="0")
@@ -185,7 +185,7 @@ class RobotControlGUI:
         ports = [port.device for port in serial.tools.list_ports.comports()]
         self.port_combo['values'] = ports
         if ports and not self.port_var.get():
-            self.port_var.set(ports[0])
+            self.port_var.set(ports[-1])
     
     def toggle_connection(self):
         """Connect or disconnect serial port"""
