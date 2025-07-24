@@ -127,28 +127,45 @@ class RobotControlGUI:
         self.extension_servo_label = ttk.Label(control_frame, text="90°")
         self.extension_servo_label.grid(row=8, column=2)
         
+        # Big STOP button
+        self.stop_btn = tk.Button(control_frame, text="STOP", command=self.emergency_stop,
+                                 bg="red", fg="white", font=("Arial", 16, "bold"),
+                                 width=20, height=2)
+        self.stop_btn.grid(row=9, column=0, columnspan=3, pady=10)
+        
         # PID frame
         pid_frame = ttk.LabelFrame(self.root, text="PID Parameters", padding=10)
         pid_frame.grid(row=1, column=1, sticky="nsew", padx=10, pady=5)
         
-        # PID controls
-        ttk.Label(pid_frame, text="Kp:").grid(row=0, column=0, sticky="w")
+        # Headers
+        ttk.Label(pid_frame, text="Parameter", font=("Arial", 10, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Label(pid_frame, text="Actual", font=("Arial", 10, "bold")).grid(row=0, column=1, sticky="w")
+        ttk.Label(pid_frame, text="New Value", font=("Arial", 10, "bold")).grid(row=0, column=2, sticky="w")
+        
+        # PID controls with actual value display
+        ttk.Label(pid_frame, text="Kp:").grid(row=1, column=0, sticky="w")
+        self.kp_actual_label = ttk.Label(pid_frame, text="0.02", foreground="darkgreen", font=("Arial", 10, "bold"))
+        self.kp_actual_label.grid(row=1, column=1, padx=5)
         self.kp_var = tk.DoubleVar(value=0.02)
         self.kp_entry = ttk.Entry(pid_frame, textvariable=self.kp_var, width=10)
-        self.kp_entry.grid(row=0, column=1, padx=5)
+        self.kp_entry.grid(row=1, column=2, padx=5)
         
-        ttk.Label(pid_frame, text="Ki:").grid(row=1, column=0, sticky="w")
+        ttk.Label(pid_frame, text="Ki:").grid(row=2, column=0, sticky="w")
+        self.ki_actual_label = ttk.Label(pid_frame, text="0.0", foreground="darkgreen", font=("Arial", 10, "bold"))
+        self.ki_actual_label.grid(row=2, column=1, padx=5)
         self.ki_var = tk.DoubleVar(value=0.0)
         self.ki_entry = ttk.Entry(pid_frame, textvariable=self.ki_var, width=10)
-        self.ki_entry.grid(row=1, column=1, padx=5)
+        self.ki_entry.grid(row=2, column=2, padx=5)
         
-        ttk.Label(pid_frame, text="Kd:").grid(row=2, column=0, sticky="w")
+        ttk.Label(pid_frame, text="Kd:").grid(row=3, column=0, sticky="w")
+        self.kd_actual_label = ttk.Label(pid_frame, text="0.0", foreground="darkgreen", font=("Arial", 10, "bold"))
+        self.kd_actual_label.grid(row=3, column=1, padx=5)
         self.kd_var = tk.DoubleVar(value=0.0)
         self.kd_entry = ttk.Entry(pid_frame, textvariable=self.kd_var, width=10)
-        self.kd_entry.grid(row=2, column=1, padx=5)
+        self.kd_entry.grid(row=3, column=2, padx=5)
         
         self.pid_update_btn = ttk.Button(pid_frame, text="Update PID", command=self.update_pid)
-        self.pid_update_btn.grid(row=3, column=0, columnspan=2, pady=10)
+        self.pid_update_btn.grid(row=4, column=0, columnspan=3, pady=10)
         
         # Telemetry frame
         telem_frame = ttk.LabelFrame(self.root, text="Telemetry", padding=10)
@@ -344,12 +361,13 @@ class RobotControlGUI:
     
     def update_config(self, config):
         """Update configuration display"""
+        # Update actual value labels - NOT the entry fields
         if 'drive_kp' in config:
-            self.kp_var.set(config['drive_kp'])
+            self.kp_actual_label.config(text=f"{config['drive_kp']:.4f}")
         if 'drive_ki' in config:
-            self.ki_var.set(config['drive_ki'])
+            self.ki_actual_label.config(text=f"{config['drive_ki']:.4f}")
         if 'drive_kd' in config:
-            self.kd_var.set(config['drive_kd'])
+            self.kd_actual_label.config(text=f"{config['drive_kd']:.4f}")
     
     def on_control_change(self, value):
         """Handle control slider changes"""
@@ -413,6 +431,13 @@ class RobotControlGUI:
         
         # Reset the vertical height slider to 0 after homing
         self.vertical_height_var.set(0)
+    
+    def emergency_stop(self):
+        """Emergency stop - set speed/magnitude to 0"""
+        self.speed_var.set(0)
+        self.log("EMERGENCY STOP - Speed set to 0")
+        # Trigger the control change to send the update immediately
+        self.on_control_change(None)
     
     def send_message(self, msg):
         """Send message to ESP32"""

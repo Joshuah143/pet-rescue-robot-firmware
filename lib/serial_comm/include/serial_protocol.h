@@ -38,7 +38,7 @@ typedef void (*get_pid_params_cb)(float *kp, float *ki, float *kd);
 typedef void (*set_pid_params_cb)(float kp, float ki, float kd);
 
 // Initialize serial protocol handler
-esp_err_t serial_protocol_init(get_pid_params_cb get_cb, set_pid_params_cb set_cb);
+esp_err_t serial_protocol_init();
 
 // Send telemetry data as JSON string
 esp_err_t serial_protocol_send_telemetry(const char *json_str);
