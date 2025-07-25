@@ -31,6 +31,11 @@ typedef struct {
     uint16_t v_black_mv_sensor2;
     uint16_t v_white_mv_sensor2;
     bool home_vertical_request;
+    bool sweep_request;
+    float sweep_start_angle;
+    float sweep_end_angle;
+    float sweep_arm_extension;
+    float sweep_speed;
 } serial_control_params_t;
 
 // Callbacks for PID parameters

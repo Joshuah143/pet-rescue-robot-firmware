@@ -40,7 +40,12 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .v_white_mv_sensor1 = 100,
     .v_black_mv_sensor2 = 2500,
     .v_white_mv_sensor2 = 100,
-    .home_vertical_request = false};
+    .home_vertical_request = false,
+    .sweep_request = false,
+    .sweep_start_angle = -60.0f,
+    .sweep_end_angle = 60.0f,
+    .sweep_arm_extension = 90.0f,
+    .sweep_speed = 2.0f};
 
 static SemaphoreHandle_t params_mutex = NULL;
 
@@ -163,6 +168,36 @@ static void process_json_message(const char *json_str) {
             control_params.home_vertical_request = true;
             xSemaphoreGive(params_mutex);
             ESP_LOGI(TAG, "Home vertical command received");
+            serial_protocol_send_ack(MSG_TYPE_CONTROL);
+        }
+    } else if (strcmp(type->valuestring, "sweep_for_pet") == 0) {
+        // Handle sweep for pet command
+        if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+            control_params.sweep_request = true;
+            
+            // Extract sweep parameters
+            cJSON *start_angle = cJSON_GetObjectItemCaseSensitive(root, "start_angle");
+            cJSON *end_angle = cJSON_GetObjectItemCaseSensitive(root, "end_angle");
+            cJSON *arm_extension = cJSON_GetObjectItemCaseSensitive(root, "arm_extension");
+            cJSON *sweep_speed = cJSON_GetObjectItemCaseSensitive(root, "sweep_speed");
+            
+            if (cJSON_IsNumber(start_angle)) {
+                control_params.sweep_start_angle = start_angle->valuedouble;
+            }
+            if (cJSON_IsNumber(end_angle)) {
+                control_params.sweep_end_angle = end_angle->valuedouble;
+            }
+            if (cJSON_IsNumber(arm_extension)) {
+                control_params.sweep_arm_extension = arm_extension->valuedouble;
+            }
+            if (cJSON_IsNumber(sweep_speed)) {
+                control_params.sweep_speed = sweep_speed->valuedouble;
+            }
+            
+            xSemaphoreGive(params_mutex);
+            ESP_LOGI(TAG, "Sweep for pet command received: start=%.1f, end=%.1f, ext=%.1f, speed=%.1f",
+                     control_params.sweep_start_angle, control_params.sweep_end_angle,
+                     control_params.sweep_arm_extension, control_params.sweep_speed);
             serial_protocol_send_ack(MSG_TYPE_CONTROL);
         }
     }

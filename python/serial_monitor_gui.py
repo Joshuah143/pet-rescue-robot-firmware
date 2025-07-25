@@ -16,7 +16,7 @@ class RobotControlGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("ESP32 Robot Control - Serial Interface")
-        self.root.geometry("1000x800")
+        self.root.geometry("1200x900")
         
         self.serial_port = None
         self.serial_thread = None
@@ -82,7 +82,7 @@ class RobotControlGUI:
         # Vertical height control
         ttk.Label(control_frame, text="Vertical Height:").grid(row=3, column=0, sticky="w")
         self.vertical_height_var = tk.DoubleVar(value=0)
-        self.vertical_height_scale = ttk.Scale(control_frame, from_=0, to=5000, variable=self.vertical_height_var,
+        self.vertical_height_scale = ttk.Scale(control_frame, from_=0, to=7000, variable=self.vertical_height_var,
                                              command=self.on_control_change, orient="horizontal", length=200)
         self.vertical_height_scale.grid(row=3, column=1, padx=5)
         self.vertical_height_label = ttk.Label(control_frame, text="0")
@@ -109,29 +109,74 @@ class RobotControlGUI:
         self.home_vertical_btn = ttk.Button(control_frame, text="Home Vertical", command=self.home_vertical)
         self.home_vertical_btn.grid(row=6, column=0, columnspan=2, pady=10)
         
+        # Sweep button
+        self.sweep_btn = ttk.Button(control_frame, text="Sweep for Pet", command=self.sweep_for_pet)
+        self.sweep_btn.grid(row=7, column=0, columnspan=2, pady=5)
+        
+        # Sweep parameters section
+        ttk.Label(control_frame, text="--- Sweep Parameters ---", font=("Arial", 10, "bold")).grid(row=8, column=0, columnspan=3, pady=(10, 5))
+        
+        # Sweep start angle
+        ttk.Label(control_frame, text="Start Angle:").grid(row=9, column=0, sticky="w")
+        self.sweep_start_angle_var = tk.DoubleVar(value=-60.0)
+        self.sweep_start_angle_scale = ttk.Scale(control_frame, from_=-130, to=130, variable=self.sweep_start_angle_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.sweep_start_angle_scale.grid(row=9, column=1, padx=5)
+        self.sweep_start_angle_label = ttk.Label(control_frame, text="-60°")
+        self.sweep_start_angle_label.grid(row=9, column=2)
+        
+        # Sweep end angle
+        ttk.Label(control_frame, text="End Angle:").grid(row=10, column=0, sticky="w")
+        self.sweep_end_angle_var = tk.DoubleVar(value=60.0)
+        self.sweep_end_angle_scale = ttk.Scale(control_frame, from_=-130, to=130, variable=self.sweep_end_angle_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.sweep_end_angle_scale.grid(row=10, column=1, padx=5)
+        self.sweep_end_angle_label = ttk.Label(control_frame, text="60°")
+        self.sweep_end_angle_label.grid(row=10, column=2)
+        
+        # Sweep arm extension
+        ttk.Label(control_frame, text="Arm Extension:").grid(row=11, column=0, sticky="w")
+        self.sweep_arm_extension_var = tk.DoubleVar(value=90.0)
+        self.sweep_arm_extension_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.sweep_arm_extension_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.sweep_arm_extension_scale.grid(row=11, column=1, padx=5)
+        self.sweep_arm_extension_label = ttk.Label(control_frame, text="90°")
+        self.sweep_arm_extension_label.grid(row=11, column=2)
+        
+        # Sweep speed
+        ttk.Label(control_frame, text="Sweep Speed:").grid(row=12, column=0, sticky="w")
+        self.sweep_speed_var = tk.DoubleVar(value=2.0)
+        self.sweep_speed_scale = ttk.Scale(control_frame, from_=0.5, to=10.0, variable=self.sweep_speed_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.sweep_speed_scale.grid(row=12, column=1, padx=5)
+        self.sweep_speed_label = ttk.Label(control_frame, text="2.0°/step")
+        self.sweep_speed_label.grid(row=12, column=2)
+        
+        ttk.Label(control_frame, text="--- Servo Controls ---", font=("Arial", 10, "bold")).grid(row=13, column=0, columnspan=3, pady=(10, 5))
+        
         # Claw servo control
-        ttk.Label(control_frame, text="Claw Servo:").grid(row=7, column=0, sticky="w")
+        ttk.Label(control_frame, text="Claw Servo:").grid(row=14, column=0, sticky="w")
         self.claw_servo_var = tk.DoubleVar(value=90)
         self.claw_servo_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.claw_servo_var,
                                     command=self.on_control_change, orient="horizontal", length=200)
-        self.claw_servo_scale.grid(row=7, column=1, padx=5)
+        self.claw_servo_scale.grid(row=14, column=1, padx=5)
         self.claw_servo_label = ttk.Label(control_frame, text="90°")
-        self.claw_servo_label.grid(row=7, column=2)
+        self.claw_servo_label.grid(row=14, column=2)
         
         # Extension servo control
-        ttk.Label(control_frame, text="Extension Servo:").grid(row=8, column=0, sticky="w")
+        ttk.Label(control_frame, text="Extension Servo:").grid(row=15, column=0, sticky="w")
         self.extension_servo_var = tk.DoubleVar(value=90)
         self.extension_servo_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.extension_servo_var,
                                     command=self.on_control_change, orient="horizontal", length=200)
-        self.extension_servo_scale.grid(row=8, column=1, padx=5)
+        self.extension_servo_scale.grid(row=15, column=1, padx=5)
         self.extension_servo_label = ttk.Label(control_frame, text="90°")
-        self.extension_servo_label.grid(row=8, column=2)
+        self.extension_servo_label.grid(row=15, column=2)
         
         # Big STOP button
         self.stop_btn = tk.Button(control_frame, text="STOP", command=self.emergency_stop,
                                  bg="red", fg="white", font=("Arial", 16, "bold"),
                                  width=20, height=2)
-        self.stop_btn.grid(row=9, column=0, columnspan=3, pady=10)
+        self.stop_btn.grid(row=16, column=0, columnspan=3, pady=10)
         
         # PID frame
         pid_frame = ttk.LabelFrame(self.root, text="PID Parameters", padding=10)
@@ -376,6 +421,13 @@ class RobotControlGUI:
         # Send control message
         self.send_control_message()
     
+    def on_sweep_param_change(self, value):
+        """Handle sweep parameter slider changes"""
+        self.sweep_start_angle_label.config(text=f"{self.sweep_start_angle_var.get():.1f}°")
+        self.sweep_end_angle_label.config(text=f"{self.sweep_end_angle_var.get():.1f}°")
+        self.sweep_arm_extension_label.config(text=f"{self.sweep_arm_extension_var.get():.1f}°")
+        self.sweep_speed_label.config(text=f"{self.sweep_speed_var.get():.1f}°/step")
+    
     def send_control_message(self):
         """Send control parameters to ESP32"""
         if not self.running or not self.serial_port:
@@ -424,6 +476,22 @@ class RobotControlGUI:
         
         # Reset the vertical height slider to 0 after homing
         self.vertical_height_var.set(0)
+    
+    def sweep_for_pet(self):
+        """Send command to sweep for pet"""
+        if not self.running or not self.serial_port:
+            return
+        
+        msg = {
+            "type": "sweep_for_pet",
+            "start_angle": self.sweep_start_angle_var.get(),
+            "end_angle": self.sweep_end_angle_var.get(),
+            "arm_extension": self.sweep_arm_extension_var.get(),
+            "sweep_speed": self.sweep_speed_var.get()
+        }
+        
+        self.send_message(msg)
+        self.log(f"Starting sweep for pet: {self.sweep_start_angle_var.get():.1f}° to {self.sweep_end_angle_var.get():.1f}°, ext={self.sweep_arm_extension_var.get():.1f}°, speed={self.sweep_speed_var.get():.1f}°/step")
     
     def emergency_stop(self):
         """Emergency stop - set speed/magnitude to 0"""
