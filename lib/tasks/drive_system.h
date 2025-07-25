@@ -16,6 +16,7 @@ typedef struct {
     uint32_t sample_period_ms;
     ir_sensor_t ir1;
     ir_sensor_t ir2;
+    ir_sensor_t wall_detect_ir;
 } drive_sys_params_t;
 
 typedef enum {
