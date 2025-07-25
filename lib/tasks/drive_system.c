@@ -148,7 +148,7 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
         4096*4,
         NULL,
         5,
-        &wall_detect_task
+        &wall_detect_task_handle
     );
 
     if (ret != pdPASS) 
