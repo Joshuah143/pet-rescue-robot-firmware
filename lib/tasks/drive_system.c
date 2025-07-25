@@ -99,8 +99,8 @@ noreturn static void line_following_task(void *pvParameters)
 typedef enum {
     WAITING_FOR_FIRST_WALL,
     WAITING_FOR_WALL_TO_CLEAR,
-    WAITING_FOR_SECOND_WALL,
-    WAITING_FOR_THIRD_WALL,
+    WAITING_FOR_GATE,
+    WAITING_FOR_WINDOW,
 } wall_state_t;
 
 volatile wall_state_t wall_state = WAITING_FOR_FIRST_WALL;
@@ -117,20 +117,27 @@ noreturn static void wall_detect_task(void *pvParameters) {
                 break;
             case WAITING_FOR_WALL_TO_CLEAR:
                 if (!wall_detected) {
-                    wall_state = WAITING_FOR_SECOND_WALL;
+                    wall_state = WAITING_FOR_GATE;
                 }
                 break;
-            case WAITING_FOR_SECOND_WALL:
+            case WAITING_FOR_GATE:
                 if (wall_detected) {
-                    wall_state = WAITING_FOR_THIRD_WALL;
+                    wall_state = WAITING_FOR_WINDOW;
                     xTaskNotifyGive(line_following_task_handle); // Pause line follow task
                     vTaskDelay(pdMS_TO_TICKS(1000)); // Debounce delay
                 }
                 break;
-            case WAITING_FOR_THIRD_WALL:
+            case WAITING_FOR_WINDOW:
                 if (wall_detected) {
-                    xTaskNotifyGive(line_following_task_handle); // Pause line follow task
-                    vTaskSuspend(NULL);
+                    // Delay until certain it's a wall and not the gate again
+                    TickType_t start = xTaskGetTickCount();
+                    vTaskDelayUntil(&start, pdMS_TO_TICKS(1000)); // precise 1-second delay
+
+                    // Recheck condition
+                    if (ir_sensor_get_mv(&drive_params.wall_detect_ir) < 1500) {
+                        xTaskNotifyGive(line_following_task_handle); // Pause line following
+                        vTaskSuspend(NULL); // Self-suspend this task
+                    }
                 }
                 break;
             default:
