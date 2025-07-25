@@ -141,6 +141,9 @@ noreturn void telemetry_task(void *pvParameters) {
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
 
+        // Always read wall detector ir
+        ir_sensor_read(&wall_detect_ir);
+
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
