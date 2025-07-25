@@ -23,7 +23,7 @@
 #include "stdnoreturn.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 0
+#define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_drive_train";
 
