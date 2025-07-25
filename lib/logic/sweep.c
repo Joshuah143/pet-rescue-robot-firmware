@@ -96,7 +96,7 @@ esp_err_t sweep_for_pet(
 
     // 4) Lift to height 4000
     ESP_LOGI(TAG, "Raising to height 4000");
-    ret = set_height(4000);
+    ret = set_arm_height(4000);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to set height: %s", esp_err_to_name(ret));
         return ret;
