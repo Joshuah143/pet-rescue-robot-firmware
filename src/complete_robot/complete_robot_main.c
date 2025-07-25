@@ -1,6 +1,3 @@
-//
-// Created by Joshua Himmens on 2025-06-12.
-//
 #ifdef COMPLETE_ROBOT
 
 #include "esp_adc/adc_oneshot.h"
@@ -23,12 +20,20 @@
 #include "pid.h"
 #include "pot.h"
 #include "serial_protocol.h"
+#include "stdnoreturn.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_drive_train";
 
+ir_sensor_t wall_detect_ir = {.name = "wall_detect_ir",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_2,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
 // IR for line follow
 ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
     .adc_unit = ADC_UNIT_1,
@@ -80,7 +85,7 @@ static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
 
 // Task to update control parameters from Serial
-void control_params_task(void *pvParameters) {
+noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
@@ -121,12 +126,18 @@ void control_params_task(void *pvParameters) {
 }
 
 // Task to broadcast telemetry data
-void telemetry_task(void *pvParameters) {
+noreturn void telemetry_task(void *pvParameters) {
     while (1) {
-
+#if USE_MANUAL_DRIVE
         // in manual drive, we need the ability to read the line sensors which doesnt happen since the drive system task is not running
         ir_sensor_read(&left_line_follow_ir);
         ir_sensor_read(&right_line_follow_ir);
+#endif
+        // Always read line following irs
+        ir_sensor_read(&left_line_follow_ir);
+        ir_sensor_read(&right_line_follow_ir);
+
+        // Always read detection sensors
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
 
@@ -147,13 +158,32 @@ void telemetry_task(void *pvParameters) {
 
         // IR sensor data
         cJSON_AddNumberToObject(telemetry, "ir_left_mv", left_line_follow_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_left_percentage", left_line_follow_ir.curr_percentage);
         cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_right_percentage", right_line_follow_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "wall_detect_ir", wall_detect_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_left_detection_percentage", left_detection_ir.curr_percentage);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_right_detection_percentage", right_detection_ir.curr_percentage);
+
+        // Add drive loop counter to see if task is running
+#if !USE_MANUAL_DRIVE
+        const line_follow_state_t state = get_line_state();
+        const uint32_t counter = get_drive_loop_counter();
+        
+        // Debug log to see if these functions are being called
+        static uint32_t telem_debug_counter = 0;
+        if (telem_debug_counter++ % 10 == 0) {  // Log every 5 seconds (10 * 500ms)
+            ESP_LOGE(TAG, "TELEMETRY DEBUG: state=%d, counter=%lu, USE_MANUAL_DRIVE=%d", 
+                     (int)state, (unsigned long)counter, USE_MANUAL_DRIVE);
+        }
+        
+        cJSON_AddStringToObject(telemetry, "line_follow_state",
+            state == LEFT_LINE_STATE ? "LEFT_LINE" :
+            state == RIGHT_LINE_STATE ? "RIGHT_LINE" :
+            "ERROR");
+        cJSON_AddNumberToObject(telemetry, "drive_loop_counter", counter);
+#else
+        cJSON_AddNumberToObject(telemetry, "drive_loop_counter", -1);  // -1 indicates manual mode
+        cJSON_AddStringToObject(telemetry, "line_follow_state", "MANUAL_MODE");
+#endif
 
         // drive PID
         cJSON_AddNumberToObject(telemetry, "drive_kp", drive_pid.Kp);
@@ -224,17 +254,9 @@ void telemetry_task(void *pvParameters) {
     }
 }
 
-// Custom log function that uses vprintf for logs
-static int custom_log_vprintf(const char *fmt, va_list args) {
-    // Use standard vprintf which goes to UART0 but won't interfere with our protocol
-    // The logs will appear between JSON frames, not in the middle of them
-    return vprintf(fmt, args);
-}
-
 // cppcheck-suppress unusedFunction
 void app_main(void) {
     // Set custom log output to ensure logs don't interfere with serial protocol
-    esp_log_set_vprintf(custom_log_vprintf);
 
     // Reduce logging from noisy components
     esp_log_level_set("pot", ESP_LOG_ERROR);
@@ -253,6 +275,7 @@ void app_main(void) {
     ir_sensor_init(&right_line_follow_ir);
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
+    ir_sensor_init(&wall_detect_ir);
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
     esp_err_t serial_ret = serial_protocol_init();
@@ -290,15 +313,17 @@ void app_main(void) {
 
 #if USE_MANUAL_DRIVE
     ESP_LOGI(TAG, "Starting in MANUAL DRIVE mode");
+    ESP_LOGE(TAG, "MANUAL DRIVE MODE - Line following disabled!");
 #else
     ESP_LOGI(TAG, "Starting in AUTONOMOUS mode");
+    ESP_LOGE(TAG, "AUTONOMOUS MODE - Line following should be enabled!");
 
     PID_Config pid_cfg = {
-        .Kp = 0.02f,
+        .Kp = 0.0005f,
         .Ki = 0.0f,
-        .Kd = 0.0f,
-        .out_min = -2.0f, // Limit turn rate
-        .out_max = 2.0f   // Limit turn rate
+        .Kd = 0.0001f,
+        .out_min = -0.6f, // Limit turn rate
+        .out_max = 0.6f   // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
 
@@ -312,13 +337,14 @@ void app_main(void) {
           .ir2 = right_line_follow_ir // right
       };
 
-    drive_sys_init(&drive_sys_params);
+    esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
+    if (drive_ret == ESP_OK) {
+        ESP_LOGE(TAG, "Drive system initialized successfully!");
+    } else {
+        ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
+    }
 
 #endif // USE_MANUAL_DRIVE
-
-    // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
-    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
     // Initialize arm control hardware
     // Configure potentiometer
@@ -431,6 +457,10 @@ void app_main(void) {
     arm_config.config_mutex = xSemaphoreCreateMutex();
 
     arm_control_init(&arm_config);
+
+    // Create control and telemetry tasks for serial communication
+    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 }
 
 #endif // COMPLETE_ROBOT

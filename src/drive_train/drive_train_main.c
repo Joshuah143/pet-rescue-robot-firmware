@@ -236,7 +236,7 @@ void app_main(void) {
     ESP_LOGI(TAG, "Starting in PID CONTROL mode - automatic line following");
 
     PID_Config pid_cfg = {
-        .Kp = 0.02f,
+        .Kp = 0.002f,
         .Ki = 0.0f,
         .Kd = 0.0f,
         .out_min = -20.0f,
@@ -255,8 +255,8 @@ void app_main(void) {
 #endif // USE_MANUAL_DRIVE
 
 #if ENABLE_WIFI
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
-    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+    // xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    // xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
 #endif // ENABLE_WIFI
 

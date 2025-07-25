@@ -5,55 +5,44 @@
 #include "pid.h"
 #include "irs.h"
 #include "drive_system.h"
+#include "stdnoreturn.h"
 
-// Internal enum
-typedef enum {
-    ON_LINE_STATE,
-    LEFT_LINE_STATE,
-    RIGHT_LINE_STATE,
-    LEFT_HOLYFUCK_LINE_STATE,
-    RIGHT_HOLYFUCK_LINE_STATE,
-    ERROR_STATE
-} line_follow_state_t;
-
-// Internal Line Following constants (tune these experimentally)
-const float LEFT_ON_THRESH = 5.0f;
-const float RIGHT_ON_THRESH = -5.0f;
-const float LEFT_OFF_THRESH = 10.0f;
-const float RIGHT_OFF_THRESH = -10.0f;
 const float SETPOINT = 0.0f;
-const float MAX_ADC_READING_MV = 2500.0f;
-const float MIN_ADC_READING_MV = 1900.0f;
+const float MID = 2300; // some value above ground noise for both sensors
+const float RETURN_SPEED = 0.8f; // Speed to return to line if lost
 
 static const char *TAG = "drive_system";
 
 static drive_sys_params_t drive_params;
+static line_follow_state_t state;
+static uint32_t drive_loop_counter = 0;
 
 /**
  * Task to line follow (ir 1 is left ir 2 is right)
  * 
  * LOGIC: 
- * ON_LINE_STATE: both sensors are reading voltage values that corrispond to reading 
+ * ON_LINE_STATE: both sensors are reading voltage values that correspond to reading
  * the tape (for now we say above 50% of the max possible reading) and 
- * the diff betwwen the readings is withing the threshold.
+ * the diff between the readings is withing the threshold.
  * 
- * LEFT/RIGHT_LINE_STATE: the diff has exceeded left/right threshold but tape is still in 
- * scope (within left/right off threshold).
- * Note: off left/right threshold should never occurr?
+ * LEFT/RIGHT_LINE_STATE: the diff has exceeded a left/right threshold, but tape is still in
+ * scope (within left/right off a threshold).
+ * Note: off the left / right threshold should never occur?
  * 
- * LEFT/RIGHT_HOLYFUCK_LINE_STATE: both sensors read voltage corrisponding to not reading 
+ * LEFT/RIGHT_HOLYFUCK_LINE_STATE: both sensors read voltage corresponding to not reading
  * tape (for now we say below 50% of max reading) & no other state logic works. left/right dictated by prev state.
- * Note: logic for prev state == ON_LINE_STATE not handled but should never occurr.
+ * Note: logic for prev state == ON_LINE_STATE not handled but should never occur.
  */
-static void line_following_task(void *pvParameters)
+noreturn static void line_following_task(void *pvParameters)
 {
     
     ESP_LOGI(TAG, "Line following task started");
+    ESP_LOGE(TAG, "Line following task started (ERROR level for visibility)");
 
     TickType_t last_wake_time = xTaskGetTickCount();
 
-    // Initialize line following state
-    line_follow_state_t state = ON_LINE_STATE;
+    // Initialize line following state ON_LINE_STATE
+    state = LEFT_LINE_STATE;
 
     while (1) 
     {
@@ -63,58 +52,31 @@ static void line_following_task(void *pvParameters)
         // Read line following IR sensors
         ir_sensor_read(&drive_params.ir1);
         ir_sensor_read(&drive_params.ir2);
-        float ir1_mv = (float)ir_sensor_get_mv(&drive_params.ir1);
-        float ir2_mv = (float)ir_sensor_get_mv(&drive_params.ir2);
-        float line_position = ir1_mv - ir2_mv;
-        
+        const float ir1_mv = ir_sensor_get_mv(&drive_params.ir1);
+        const float ir2_mv = ir_sensor_get_mv(&drive_params.ir2);
+        const float line_position = ir1_mv - ir2_mv;
+
         // Compute PID output for direction control
         float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
 
-        if (line_position > RIGHT_ON_THRESH && line_position < LEFT_ON_THRESH 
-            && ir1_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv > (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
-        {
-
-            state = ON_LINE_STATE;
+        // 0) both sensors see floor
+        if (ir1_mv <= MID && ir2_mv <= MID) {
+            if (state == LEFT_LINE_STATE) { // last saw tape left
+                direction = -RETURN_SPEED; // spin right
+            } else { // last saw tape right
+                direction = RETURN_SPEED; // spin left
+            }
+        } else { // at least one sees the line
+            if (line_position >= 0) {
+                state = LEFT_LINE_STATE; // left sensor sees tape
+            } else {
+                state = RIGHT_LINE_STATE; // right sensor sees tape
+            }
         }
-        else if (line_position >= LEFT_ON_THRESH && line_position < LEFT_OFF_THRESH)
-        {
-
-            state = LEFT_LINE_STATE;
-            magnitude *= 0.8f; // Small slow down (tune as needed) NOTE: prob dont need
-        }
-        else if (line_position <= RIGHT_ON_THRESH && line_position > RIGHT_OFF_THRESH)
-        {
-
-            state = RIGHT_LINE_STATE;
-            magnitude *= 0.8f; // Small slow down (tune as needed) NOTE: prob not needed
-        }
-        else if ((state == LEFT_LINE_STATE || state == LEFT_HOLYFUCK_LINE_STATE) 
-            && ir1_mv <= MAX_ADC_READING_MV / 2.0 && ir2_mv <= MAX_ADC_READING_MV / 2.0)
-        {
-
-            state = LEFT_HOLYFUCK_LINE_STATE;
-            magnitude = 0.0f; // Stop forward motion
-            direction = -0.7f; // Stop PID control and slowly turn right at a constant rate
-        }
-        else if ((state == RIGHT_LINE_STATE || state == RIGHT_HOLYFUCK_LINE_STATE) 
-            && ir1_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0 && ir2_mv <= (MAX_ADC_READING_MV + MIN_ADC_READING_MV) / 2.0)
-        {
-
-            state = RIGHT_HOLYFUCK_LINE_STATE;
-            magnitude = 0.0f; // Stop forward motion
-            direction = 0.7f; // Stop PID control and slowly turn left at a constant rate
-        }
-        else {
-            // ESP_LOGI(TAG, "Line following state logic error");
-            state = ERROR_STATE;
-        }
-
-        // ESP_LOGI(TAG, "Line position: %f, direction: %f, mag: %f", line_position, direction,
-        //     magnitude);
         
         // Update motor control
         set_motor_control(drive_params.motors, magnitude, direction);
-        
+
         // Wait for next sample period
         vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(drive_params.sample_period_ms));
     }
@@ -123,6 +85,7 @@ static void line_following_task(void *pvParameters)
 // Initialize drive system
 esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
 {
+    ESP_LOGE(TAG, "DRIVE SYSTEM INIT CALLED - This confirms drive_system.c is compiled and linked!");
 
     if (!drive_sys_params->pid_controller || !drive_sys_params->motors || !drive_sys_params->magnitude || !drive_sys_params->motor_enable){
         ESP_LOGE(TAG, "Invalid parameters provided to drive_system_init");
@@ -140,7 +103,11 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
 
     ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", drive_sys_params->sample_period_ms);
 
-    BaseType_t ret = xTaskCreate(line_following_task, "line_follow", 4096, NULL,
+    BaseType_t ret = xTaskCreate(
+        line_following_task,
+        "line_follow",
+        4096*4,
+        NULL,
         5, // Priority
         NULL);
 
@@ -170,4 +137,14 @@ float drive_system_get_magnitude(void)
     }
 
     return 0.0f;
+}
+
+line_follow_state_t get_line_state(void)
+{
+    return state;
+}
+
+uint32_t get_drive_loop_counter(void)
+{
+    return drive_loop_counter;
 }
