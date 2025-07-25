@@ -27,6 +27,13 @@
 
 const char *TAG = "main_drive_train";
 
+ir_sensor_t wall_detect_ir = {.name = "wall_detect_ir",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_2,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
 // IR for line follow
 ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
     .adc_unit = ADC_UNIT_1,
@@ -126,6 +133,10 @@ noreturn void telemetry_task(void *pvParameters) {
         ir_sensor_read(&left_line_follow_ir);
         ir_sensor_read(&right_line_follow_ir);
 #endif
+        // Always read line following irs
+        ir_sensor_read(&left_line_follow_ir);
+        ir_sensor_read(&right_line_follow_ir);
+
         // Always read detection sensors
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
@@ -147,13 +158,10 @@ noreturn void telemetry_task(void *pvParameters) {
 
         // IR sensor data
         cJSON_AddNumberToObject(telemetry, "ir_left_mv", left_line_follow_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_left_percentage", left_line_follow_ir.curr_percentage);
         cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_right_percentage", right_line_follow_ir.curr_percentage);
+        cJSON_AddNumberToObject(telemetry, "wall_detect_ir", wall_detect_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_left_detection_percentage", left_detection_ir.curr_percentage);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "ir_right_detection_percentage", right_detection_ir.curr_percentage);
 
         // Add drive loop counter to see if task is running
 #if !USE_MANUAL_DRIVE
@@ -267,6 +275,7 @@ void app_main(void) {
     ir_sensor_init(&right_line_follow_ir);
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
+    ir_sensor_init(&wall_detect_ir);
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
     esp_err_t serial_ret = serial_protocol_init();
@@ -336,10 +345,6 @@ void app_main(void) {
     }
 
 #endif // USE_MANUAL_DRIVE
-
-    // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
-    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
     // Initialize arm control hardware
     // Configure potentiometer
@@ -452,6 +457,10 @@ void app_main(void) {
     arm_config.config_mutex = xSemaphoreCreateMutex();
 
     arm_control_init(&arm_config);
+
+    // Create control and telemetry tasks for serial communication
+    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 }
 
 #endif // COMPLETE_ROBOT

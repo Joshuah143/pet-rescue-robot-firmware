@@ -7,10 +7,9 @@
 #include "drive_system.h"
 #include "stdnoreturn.h"
 
-// Internal Line Following constants (tune these based on surface)
 const float SETPOINT = 0.0f;
 const float MID = 2300; // some value above ground noise for both sensors
-const float RETURN_SPEED = 0.6f; // Speed to return to line if lost
+const float RETURN_SPEED = 0.8f; // Speed to return to line if lost
 
 static const char *TAG = "drive_system";
 
@@ -60,18 +59,18 @@ noreturn static void line_following_task(void *pvParameters)
         // Compute PID output for direction control
         float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
 
-        /* 0) both sensors see floor  NO TAPE */
+        // 0) both sensors see floor
         if (ir1_mv <= MID && ir2_mv <= MID) {
-            if (state == LEFT_LINE_STATE) {                 // last saw tape left
-                direction = -RETURN_SPEED;                    // spin right
-            } else {
-                direction = RETURN_SPEED;                     // spin left
+            if (state == LEFT_LINE_STATE) { // last saw tape left
+                direction = -RETURN_SPEED; // spin right
+            } else { // last saw tape right
+                direction = RETURN_SPEED; // spin left
             }
         } else { // at least one sees the line
             if (line_position >= 0) {
                 state = LEFT_LINE_STATE; // left sensor sees tape
             } else {
-                state = RIGHT_LINE_STATE; // right sensor sees tape3
+                state = RIGHT_LINE_STATE; // right sensor sees tape
             }
         }
         
