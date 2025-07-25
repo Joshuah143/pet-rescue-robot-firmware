@@ -5,3 +5,5 @@
 compile_commands.json
 sdkconfig*.old
 .cache
+#build/*
+build/

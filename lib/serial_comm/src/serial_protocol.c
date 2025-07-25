@@ -27,8 +27,8 @@ static TaskHandle_t rx_task_handle = NULL;
 // Control parameters
 static serial_control_params_t control_params = {.magnitude = 0.0f,
     .direction = 0.0f,
-    .drive_kp = 0.02f,
-    .drive_ki = 0.0f,
+    .drive_kp = 0.0005f,
+    .drive_ki = 0.0001f,
     .drive_kd = 0.0f,
     .arm_target_angle = 0.0f,
     .vertical_target_height = 0.0f,

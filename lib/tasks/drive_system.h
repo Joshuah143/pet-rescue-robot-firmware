@@ -18,6 +18,11 @@ typedef struct {
     ir_sensor_t ir2;
 } drive_sys_params_t;
 
+typedef enum {
+    LEFT_LINE_STATE,
+    RIGHT_LINE_STATE,
+} line_follow_state_t;
+
 // Initialize the drive system for line following
 // Parameters:
 //   pid_controller - PID controller for direction control (Kd will be set to 0)
@@ -37,5 +42,8 @@ PID *drive_system_get_pid_controller(void);
 
 // Get current motor magnitude value
 float drive_system_get_magnitude(void);
+
+line_follow_state_t get_line_state(void);
+uint32_t get_drive_loop_counter(void);
 
 #endif // DRIVE_SYSTEM_H

@@ -144,9 +144,9 @@ class RobotControlGUI:
         
         # PID controls with actual value display
         ttk.Label(pid_frame, text="Kp:").grid(row=1, column=0, sticky="w")
-        self.kp_actual_label = ttk.Label(pid_frame, text="0.02", foreground="darkgreen", font=("Arial", 10, "bold"))
+        self.kp_actual_label = ttk.Label(pid_frame, text="0.0002", foreground="darkgreen", font=("Arial", 10, "bold"))
         self.kp_actual_label.grid(row=1, column=1, padx=5)
-        self.kp_var = tk.DoubleVar(value=0.02)
+        self.kp_var = tk.DoubleVar(value=0.0002)
         self.kp_entry = ttk.Entry(pid_frame, textvariable=self.kp_var, width=10)
         self.kp_entry.grid(row=1, column=2, padx=5)
         
@@ -319,13 +319,6 @@ class RobotControlGUI:
             # Check both direct telemetry and nested data structures
             if 'telemetry' in msg:
                 self.update_telemetry(msg['telemetry'])
-            elif 'data' in msg:
-                # Handle nested data structure
-                data = msg['data']
-                if 'telemetry' in data:
-                    self.update_telemetry(data['telemetry'])
-                if 'config_options' in data:
-                    self.update_config(data['config_options'])
             
             # Also check for telemetry at root level
             telemetry_keys = ['left_motor_actual', 'right_motor_actual', 'sensor1_mv', 
@@ -334,7 +327,7 @@ class RobotControlGUI:
                              'claw_servo_angle', 'extension_servo_angle']
             if any(key in msg for key in telemetry_keys):
                 self.update_telemetry(msg)
-                
+
             if 'config_options' in msg:
                 self.update_config(msg['config_options'])
         elif msg_type == 4:  # ACK

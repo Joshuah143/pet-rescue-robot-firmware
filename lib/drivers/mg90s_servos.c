@@ -75,7 +75,7 @@ esp_err_t mg90s_init(const mg90s_config_t *cfg, mg90s_handle_t *handle) {
         // create a queue to handle gpio event from isr
         gpio_evt_queue = xQueueCreate(10, sizeof(uint32_t));
         // start gpio task
-        xTaskCreate(trigger_task, "gpio_task", 2048, NULL, 10, NULL);
+        // xTaskCreate(trigger_task, "gpio_task", 2048, NULL, 10, NULL);
         // install gpio isr service
         gpio_install_isr_service(ESP_INTR_FLAG_DEFAULT);
         // hook isr handler for specific gpio pin
