@@ -96,19 +96,46 @@ noreturn static void line_following_task(void *pvParameters)
     }
 }
 
+typedef enum {
+    WAITING_FOR_FIRST_WALL,
+    WAITING_FOR_WALL_TO_CLEAR,
+    WAITING_FOR_SECOND_WALL,
+    WAITING_FOR_THIRD_WALL,
+} wall_state_t;
+
+volatile wall_state_t wall_state = WAITING_FOR_FIRST_WALL;
+
 noreturn static void wall_detect_task(void *pvParameters) {
-
     while (1) {
-
         ir_sensor_read(&drive_params.wall_detect_ir);
-        float val = ir_sensor_get_mv(&drive_params.wall_detect_ir);
-
-        if (val < 1500.0f ) {
-
-            xTaskNotifyGive(line_following_task_handle); // Pause line follow task
-            vTaskDelay(pdMS_TO_TICKS(1000));
+        bool wall_detected = (ir_sensor_get_mv(&drive_params.wall_detect_ir) < 1500);
+        switch (wall_state) {
+            case WAITING_FOR_FIRST_WALL:
+                if (wall_detected) {
+                    wall_state = WAITING_FOR_WALL_TO_CLEAR;
+                }
+                break;
+            case WAITING_FOR_WALL_TO_CLEAR:
+                if (!wall_detected) {
+                    wall_state = WAITING_FOR_SECOND_WALL;
+                }
+                break;
+            case WAITING_FOR_SECOND_WALL:
+                if (wall_detected) {
+                    wall_state = WAITING_FOR_THIRD_WALL;
+                    xTaskNotifyGive(line_following_task_handle); // Pause line follow task
+                    vTaskDelay(pdMS_TO_TICKS(1000)); // Debounce delay
+                }
+                break;
+            case WAITING_FOR_THIRD_WALL:
+                if (wall_detected) {
+                    xTaskNotifyGive(line_following_task_handle); // Pause line follow task
+                    vTaskSuspend(NULL);
+                }
+                break;
+            default:
+                break;
         }
-
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
