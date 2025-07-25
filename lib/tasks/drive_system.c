@@ -6,6 +6,8 @@
 #include "irs.h"
 #include "drive_system.h"
 #include "stdnoreturn.h"
+#include "arm_control.h"
+#include "sweep.h"
 
 const float SETPOINT = 0.0f;
 const float MID = 2300; // some value above ground noise for both sensors
@@ -124,14 +126,22 @@ noreturn static void wall_detect_task(void *pvParameters) {
                 if (wall_detected) {
                     wall_state = WAITING_FOR_WINDOW;
                     xTaskNotifyGive(line_following_task_handle); // Pause line follow task
-                    vTaskDelay(pdMS_TO_TICKS(1000)); // Debounce delay
+                    TickType_t start1 = xTaskGetTickCount();
+                    vTaskDelayUntil(&start1, pdMS_TO_TICKS(1000)); // precise 1-second delay
+                    esp_err_t sweeping_ret = sweep_for_pet(&drive_params.right_detection_ir,
+                         &drive_params.left_detection_ir, 50, 70, 100, 3); // Only ret when sweeping is complete
+                    if (sweeping_ret == ESP_OK) {
+                        ESP_LOGI(TAG, "Drive system initialized successfully!");
+                    } else {
+                        ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(sweeping_ret));
+                    }
                 }
                 break;
             case WAITING_FOR_WINDOW:
                 if (wall_detected) {
                     // Delay until certain it's a wall and not the gate again
-                    TickType_t start = xTaskGetTickCount();
-                    vTaskDelayUntil(&start, pdMS_TO_TICKS(1000)); // precise 1-second delay
+                    TickType_t start2 = xTaskGetTickCount();
+                    vTaskDelayUntil(&start2, pdMS_TO_TICKS(1000)); // precise 1-second delay
 
                     // Recheck condition
                     if (ir_sensor_get_mv(&drive_params.wall_detect_ir) < 1500) {
@@ -166,6 +176,8 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
     drive_params.ir1 = drive_sys_params->ir1;
     drive_params.ir2 = drive_sys_params->ir2;
     drive_params.wall_detect_ir = drive_sys_params->wall_detect_ir;
+    drive_params.left_detection_ir = drive_sys_params->left_detection_ir;
+    drive_params.right_detection_ir = drive_sys_params->right_detection_ir;
 
     ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", drive_sys_params->sample_period_ms);
 
