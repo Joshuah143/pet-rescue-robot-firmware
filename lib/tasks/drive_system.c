@@ -17,6 +17,9 @@ static drive_sys_params_t drive_params;
 static line_follow_state_t state;
 static uint32_t drive_loop_counter = 0;
 
+TaskHandle_t line_following_task_handle;
+TaskHandle_t wall_detect_task_handle;
+
 /**
  * Task to line follow (ir 1 is left ir 2 is right)
  * 
@@ -46,39 +49,66 @@ noreturn static void line_following_task(void *pvParameters)
 
     while (1) 
     {
-        // Update magnitude
-        float magnitude = *drive_params.magnitude;
+        // If paused wait until notified
+        if (ulTaskNotifyTake(pdTRUE, 0) == 0) { // Do line following logic
 
-        // Read line following IR sensors
-        ir_sensor_read(&drive_params.ir1);
-        ir_sensor_read(&drive_params.ir2);
-        const float ir1_mv = ir_sensor_get_mv(&drive_params.ir1);
-        const float ir2_mv = ir_sensor_get_mv(&drive_params.ir2);
-        const float line_position = ir1_mv - ir2_mv;
+            // Update magnitude
+            float magnitude = *drive_params.magnitude;
 
-        // Compute PID output for direction control
-        float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
+            // Read line following IR sensors
+            ir_sensor_read(&drive_params.ir1);
+            ir_sensor_read(&drive_params.ir2);
+            const float ir1_mv = ir_sensor_get_mv(&drive_params.ir1);
+            const float ir2_mv = ir_sensor_get_mv(&drive_params.ir2);
+            const float line_position = ir1_mv - ir2_mv;
 
-        // 0) both sensors see floor
-        if (ir1_mv <= MID && ir2_mv <= MID) {
-            if (state == LEFT_LINE_STATE) { // last saw tape left
-                direction = -RETURN_SPEED; // spin right
-            } else { // last saw tape right
-                direction = RETURN_SPEED; // spin left
+            // Compute PID output for direction control
+            float direction = pid_compute(drive_params.pid_controller, SETPOINT, line_position);
+
+            // 0) both sensors see floor
+            if (ir1_mv <= MID && ir2_mv <= MID) {
+                if (state == LEFT_LINE_STATE) { // last saw tape left
+                    direction = -RETURN_SPEED; // spin right
+                } else { // last saw tape right
+                    direction = RETURN_SPEED; // spin left
+                }
+            } else { // at least one sees the line
+                if (line_position >= 0) {
+                    state = LEFT_LINE_STATE; // left sensor sees tape
+                } else {
+                    state = RIGHT_LINE_STATE; // right sensor sees tape
+                }
             }
-        } else { // at least one sees the line
-            if (line_position >= 0) {
-                state = LEFT_LINE_STATE; // left sensor sees tape
-            } else {
-                state = RIGHT_LINE_STATE; // right sensor sees tape
-            }
+            
+            // Update motor control
+            set_motor_control(drive_params.motors, magnitude, direction);
+        } else { // Paused triggered. wait indefinately until resumed
+
+            // Update motor control
+            set_motor_control(drive_params.motors, 0, 0);
+
+            // Pause indefinately or until xTaskNotifyGive(line_following_task_handle); is called.
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY); 
         }
-        
-        // Update motor control
-        set_motor_control(drive_params.motors, magnitude, direction);
 
         // Wait for next sample period
         vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(drive_params.sample_period_ms));
+    }
+}
+
+noreturn static void wall_detect_task(void *pvParameters) {
+
+    while (1) {
+
+        ir_sensor_read(&drive_params.wall_detect_ir);
+        float val = ir_sensor_get_mv(&drive_params.wall_detect_ir);
+
+        if (val < 1500.0f ) {
+
+            xTaskNotifyGive(line_following_task_handle); // Pause line follow task
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
 
@@ -100,6 +130,7 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
     drive_params.sample_period_ms = drive_sys_params->sample_period_ms;
     drive_params.ir1 = drive_sys_params->ir1;
     drive_params.ir2 = drive_sys_params->ir2;
+    drive_params.wall_detect_ir = drive_sys_params->wall_detect_ir;
 
     ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", drive_sys_params->sample_period_ms);
 
@@ -109,7 +140,16 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
         4096*4,
         NULL,
         5, // Priority
-        NULL);
+        &line_following_task_handle);
+
+    ret = xTaskCreate(
+        wall_detect_task,
+        "wall_detect",
+        4096*4,
+        NULL,
+        5,
+        &wall_detect_task
+    );
 
     if (ret != pdPASS) 
     {

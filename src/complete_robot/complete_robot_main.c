@@ -334,7 +334,8 @@ void app_main(void) {
         .motor_enable = &motor_enable,
         .sample_period_ms = 10,
           .ir1 = left_line_follow_ir, // left
-          .ir2 = right_line_follow_ir // right
+          .ir2 = right_line_follow_ir, // right
+          .wall_detect_ir = wall_detect_ir
       };
 
     esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
