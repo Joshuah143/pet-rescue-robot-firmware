@@ -6,7 +6,7 @@
 #include "encoder.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
-#include "h_bridge.h"
+#include "../h_bridge/h_bridge.h"
 #include "mg90s_servos.h"
 #include "pot.h"
 

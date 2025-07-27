@@ -452,21 +452,21 @@ void app_main(void) {
 
     arm_config.config_mutex = xSemaphoreCreateMutex();
 
-    arm_control_init(&arm_config);
+    // arm_control_init(&arm_config);
 
-    esp_err_t homing_ret = arm_control_home_vertical(); // Only returns when homing is complete
-    if (homing_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Vertical homing failed: %s", esp_err_to_name(homing_ret));
+    // esp_err_t homing_ret = arm_control_home_vertical(); // Only returns when homing is complete
+    // if (homing_ret != ESP_OK) {
+        // ESP_LOGE(TAG, "Vertical homing failed: %s", esp_err_to_name(homing_ret));
         // Optionally abort or retry here
-    } else {
-        ESP_LOGI(TAG, "Vertical homing complete. Proceeding to drive system init.");
+    // } else {
+        // ESP_LOGI(TAG, "Vertical homing complete. Proceeding to drive system init.");
         esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
         if (drive_ret == ESP_OK) {
             ESP_LOGI(TAG, "Drive system initialized successfully!");
         } else {
             ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
         }
-    }
+    // }
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
