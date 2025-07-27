@@ -259,6 +259,12 @@ esp_err_t arm_control_home_vertical(void) {
 
     ESP_LOGI(TAG, "Starting vertical homing sequence");
     arm_control_config->homed = false;
+
+    set_arm_angle(90.0f); // Set arm to a safe horizontal position
+    vTaskDelay(pdMS_TO_TICKS(2000)); // Allow time for arm to move
+    set_claw_grab(0.0f); // Set claw to a safe opening position
+    set_claw_extension(120.0f); // Set claw extension to a minimum
+    vTaskDelay(pdMS_TO_TICKS(200)); // Allow time for arm to extend
     
     // Move down slowly until limit switch is triggered
     const uint32_t start_time = xTaskGetTickCount();
@@ -281,9 +287,16 @@ esp_err_t arm_control_home_vertical(void) {
     }
     
     single_h_bridge_set_speed(arm_control_config->h_bridge, 0.0f);
-    
+
     arm_control_config->homed = true;
     arm_control_config->encoder->position = 0; // Reset position on home
+
+    // stow the arm!
+    set_arm_height(5000.0f);
+    vTaskDelay(pdMS_TO_TICKS(3000)); // Allow time for arm to move
+    set_arm_angle(0.0f); // Set arm to vertical position
+    set_claw_extension(0.0f); // Ensure claw is fully retracted
+    set_claw_grab(0.0f); // Ensure claw is closed
     
     ESP_LOGI(TAG, "Vertical homing completed successfully");
     return ESP_OK;
