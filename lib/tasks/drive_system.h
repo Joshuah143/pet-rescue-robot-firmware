@@ -17,6 +17,8 @@ typedef struct {
     ir_sensor_t ir1;
     ir_sensor_t ir2;
     ir_sensor_t wall_detect_ir;
+    ir_sensor_t left_detection_ir;
+    ir_sensor_t right_detection_ir;
 } drive_sys_params_t;
 
 typedef enum {

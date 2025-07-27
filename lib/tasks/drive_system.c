@@ -6,10 +6,12 @@
 #include "irs.h"
 #include "drive_system.h"
 #include "stdnoreturn.h"
+#include "arm_control.h"
+#include "sweep.h"
 
 const float SETPOINT = 0.0f;
-const float MID = 2300; // some value above ground noise for both sensors
-const float RETURN_SPEED = 0.8f; // Speed to return to line if lost
+const float MID = 2100; // some value above ground noise for both sensors
+const float RETURN_SPEED = 0.9f; // Speed to return to line if lost
 
 static const char *TAG = "drive_system";
 
@@ -68,8 +70,10 @@ noreturn static void line_following_task(void *pvParameters)
             // 0) both sensors see floor
             if (ir1_mv <= MID && ir2_mv <= MID) {
                 if (state == LEFT_LINE_STATE) { // last saw tape left
+                    magnitude = 0.0f;
                     direction = -RETURN_SPEED; // spin right
                 } else { // last saw tape right
+                    magnitude = 0.0f;
                     direction = RETURN_SPEED; // spin left
                 }
             } else { // at least one sees the line
@@ -96,18 +100,61 @@ noreturn static void line_following_task(void *pvParameters)
     }
 }
 
+typedef enum {
+    WAITING_FOR_FIRST_WALL,
+    WAITING_FOR_WALL_TO_CLEAR,
+    WAITING_FOR_GATE,
+    WAITING_FOR_WINDOW,
+} wall_state_t;
+
+volatile wall_state_t wall_state = WAITING_FOR_FIRST_WALL;
+
 noreturn static void wall_detect_task(void *pvParameters) {
-
     while (1) {
-
         ir_sensor_read(&drive_params.wall_detect_ir);
-        float val = ir_sensor_get_mv(&drive_params.wall_detect_ir);
+        bool wall_detected = (ir_sensor_get_mv(&drive_params.wall_detect_ir) < 1500);
+        switch (wall_state) {
+            case WAITING_FOR_FIRST_WALL:
+                if (wall_detected) {
+                    wall_state = WAITING_FOR_WALL_TO_CLEAR;
+                }
+                break;
+            case WAITING_FOR_WALL_TO_CLEAR:
+                if (!wall_detected) {
+                    wall_state = WAITING_FOR_GATE;
+                }
+                break;
+            case WAITING_FOR_GATE:
+                if (wall_detected) {
+                    wall_state = WAITING_FOR_WINDOW;
+                    xTaskNotifyGive(line_following_task_handle); // Pause line follow task
+                    TickType_t start1 = xTaskGetTickCount();
+                    vTaskDelayUntil(&start1, pdMS_TO_TICKS(1000)); // precise 1-second delay
+                    esp_err_t sweeping_ret = sweep_for_pet(&drive_params.right_detection_ir,
+                         &drive_params.left_detection_ir, 50, 70, 100, 3); // Only ret when sweeping is complete
+                    if (sweeping_ret == ESP_OK) {
+                        ESP_LOGI(TAG, "Drive system initialized successfully!");
+                    } else {
+                        ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(sweeping_ret));
+                    }
+                }
+                break;
+            case WAITING_FOR_WINDOW:
+                if (wall_detected) {
+                    // Delay until certain it's a wall and not the gate again
+                    TickType_t start2 = xTaskGetTickCount();
+                    vTaskDelayUntil(&start2, pdMS_TO_TICKS(1000)); // precise 1-second delay
 
-        if (val < 1500.0f ) {
-
-            xTaskNotifyGive(line_following_task_handle); // Pause line follow task
+                    // Recheck condition
+                    if (ir_sensor_get_mv(&drive_params.wall_detect_ir) < 1500) {
+                        xTaskNotifyGive(line_following_task_handle); // Pause line following
+                        vTaskSuspend(NULL); // Self-suspend this task
+                    }
+                }
+                break;
+            default:
+                break;
         }
-
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
@@ -131,6 +178,8 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
     drive_params.ir1 = drive_sys_params->ir1;
     drive_params.ir2 = drive_sys_params->ir2;
     drive_params.wall_detect_ir = drive_sys_params->wall_detect_ir;
+    drive_params.left_detection_ir = drive_sys_params->left_detection_ir;
+    drive_params.right_detection_ir = drive_sys_params->right_detection_ir;
 
     ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", drive_sys_params->sample_period_ms);
 
@@ -142,14 +191,14 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
         5, // Priority
         &line_following_task_handle);
 
-    ret = xTaskCreate(
-        wall_detect_task,
-        "wall_detect",
-        4096*4,
-        NULL,
-        5,
-        &wall_detect_task_handle
-    );
+    // ret = xTaskCreate(
+    //     wall_detect_task,
+    //     "wall_detect",
+    //     4096*4,
+    //     NULL,
+    //     5,
+    //     &wall_detect_task_handle
+    // );
 
     if (ret != pdPASS) 
     {

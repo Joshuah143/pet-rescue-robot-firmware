@@ -21,10 +21,10 @@
 #include "pot.h"
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
-#include "../../lib/logic/sweep.h"
+#include "sweep.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_drive_train";
 
@@ -359,17 +359,11 @@ void app_main(void) {
         .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
         .sample_period_ms = 10,
-          .ir1 = left_line_follow_ir, // left
-          .ir2 = right_line_follow_ir, // right
-          .wall_detect_ir = wall_detect_ir
-      };
-
-    esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
-    if (drive_ret == ESP_OK) {
-        ESP_LOGE(TAG, "Drive system initialized successfully!");
-    } else {
-        ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
-    }
+        .ir1 = left_line_follow_ir, // left
+        .ir2 = right_line_follow_ir, // right
+        .wall_detect_ir = wall_detect_ir,
+        .right_detection_ir = right_detection_ir,
+        .left_detection_ir = left_detection_ir};
 
 #endif // USE_MANUAL_DRIVE
 
@@ -395,8 +389,6 @@ void app_main(void) {
     if (cont_servo_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize arm servo: %s", esp_err_to_name(cont_servo_ret));
     }
-
-
 
     // Initialize vertical control hardware
     // Configure encoder for vertical position
@@ -458,7 +450,6 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
     }
 
-
     static arm_control_config_t arm_config = {
         .servo = &arm_servo,
         .pot = &arm_pot,
@@ -483,7 +474,21 @@ void app_main(void) {
 
     arm_config.config_mutex = xSemaphoreCreateMutex();
 
-    arm_control_init(&arm_config);
+    // arm_control_init(&arm_config);
+
+    // esp_err_t homing_ret = arm_control_home_vertical(); // Only returns when homing is complete
+    // if (homing_ret != ESP_OK) {
+        // ESP_LOGE(TAG, "Vertical homing failed: %s", esp_err_to_name(homing_ret));
+        // Optionally abort or retry here
+    // } else {
+        // ESP_LOGI(TAG, "Vertical homing complete. Proceeding to drive system init.");
+        esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
+        if (drive_ret == ESP_OK) {
+            ESP_LOGI(TAG, "Drive system initialized successfully!");
+        } else {
+            ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
+        }
+    // }
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
