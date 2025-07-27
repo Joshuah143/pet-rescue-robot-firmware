@@ -29,7 +29,7 @@ esp_err_t sweep_for_pet(
         return ESP_ERR_INVALID_ARG;
     }
 
-    const uint16_t DETECTION_THRESHOLD_MV = 1500;    // < this = “see” pet
+    const uint16_t DETECTION_THRESHOLD_MV = 100;    // < this = “see” pet
     const float  EXTENSION_STEP         = 30.0f;    // extra extension
     bool seen_ir1 = false;
     bool seen_ir2 = false;
