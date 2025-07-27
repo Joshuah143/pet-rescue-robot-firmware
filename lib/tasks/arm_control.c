@@ -195,7 +195,7 @@ esp_err_t set_arm_height(const float target_vertical) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    if (target_vertical < 0.0f || target_vertical > 5000.0f) {
+    if (target_vertical < 0.0f || target_vertical > 7500.0f) {
         return ESP_ERR_INVALID_ARG;
     }
     
@@ -260,10 +260,10 @@ esp_err_t arm_control_home_vertical(void) {
     ESP_LOGI(TAG, "Starting vertical homing sequence");
     arm_control_config->homed = false;
 
-    set_arm_angle(90.0f); // Set arm to a safe horizontal position
+    set_arm_angle(60.0f); // Set arm to a safe horizontal position
     vTaskDelay(pdMS_TO_TICKS(2000)); // Allow time for arm to move
     set_claw_grab(0.0f); // Set claw to a safe opening position
-    set_claw_extension(120.0f); // Set claw extension to a minimum
+    set_claw_extension(85.0f); // Set claw extension to a minimum
     vTaskDelay(pdMS_TO_TICKS(200)); // Allow time for arm to extend
     
     // Move down slowly until limit switch is triggered
@@ -271,7 +271,7 @@ esp_err_t arm_control_home_vertical(void) {
     
     while (gpio_get_level(arm_control_config->limit_switch_pin) == 0) {
 
-        const float homing_speed = -0.5f;
+        const float homing_speed = -1.0f;
         const uint32_t timeout_ms = 10000;
 
         // Check for timeout
@@ -293,10 +293,11 @@ esp_err_t arm_control_home_vertical(void) {
 
     // stow the arm!
     set_arm_height(5000.0f);
-    vTaskDelay(pdMS_TO_TICKS(3000)); // Allow time for arm to move
+    vTaskDelay(pdMS_TO_TICKS(7000)); // Allow time for arm to move
     set_arm_angle(0.0f); // Set arm to vertical position
     set_claw_extension(0.0f); // Ensure claw is fully retracted
     set_claw_grab(0.0f); // Ensure claw is closed
+    vTaskDelay(pdMS_TO_TICKS(5000)); // Allow time for final adjustments
     
     ESP_LOGI(TAG, "Vertical homing completed successfully");
     return ESP_OK;

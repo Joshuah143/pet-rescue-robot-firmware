@@ -22,6 +22,7 @@
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
 #include "lib/serial_comm/include/serial_protocol.h"
+#include "sweep.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 1
@@ -119,6 +120,28 @@ noreturn void control_params_task(void *pvParameters) {
                 ESP_LOGI(TAG, "Executing home vertical command");
                 arm_control_home_vertical();
                 params->home_vertical_request = false; // Clear the flag
+            }
+            
+            // Check for sweep request
+            if (params->sweep_request) {
+                ESP_LOGI(TAG, "Executing sweep for pet command");
+                // Call sweep function with the detection IR sensors
+                esp_err_t sweep_ret = sweep_for_pet(
+                    &left_detection_ir,
+                    &right_detection_ir,
+                    params->sweep_start_angle,
+                    params->sweep_end_angle,
+                    params->sweep_arm_extension,
+                    params->sweep_speed
+                );
+                
+                if (sweep_ret == ESP_OK) {
+                    ESP_LOGI(TAG, "Sweep completed successfully");
+                } else {
+                    ESP_LOGE(TAG, "Sweep failed: %s", esp_err_to_name(sweep_ret));
+                }
+                
+                params->sweep_request = false; // Clear the flag
             }
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms

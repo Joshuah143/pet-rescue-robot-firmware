@@ -120,6 +120,28 @@ noreturn void control_params_task(void *pvParameters) {
                 arm_control_home_vertical();
                 params->home_vertical_request = false; // Clear the flag
             }
+            
+            // Check for sweep request
+            if (params->sweep_request) {
+                ESP_LOGI(TAG, "Executing sweep for pet command");
+                // Call sweep function with the detection IR sensors
+                esp_err_t sweep_ret = sweep_for_pet(
+                    &left_detection_ir,
+                    &right_detection_ir,
+                    params->sweep_start_angle,
+                    params->sweep_end_angle,
+                    params->sweep_arm_extension,
+                    params->sweep_speed
+                );
+                
+                if (sweep_ret == ESP_OK) {
+                    ESP_LOGI(TAG, "Sweep completed successfully");
+                } else {
+                    ESP_LOGE(TAG, "Sweep failed: %s", esp_err_to_name(sweep_ret));
+                }
+                
+                params->sweep_request = false; // Clear the flag
+            }
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }
@@ -441,7 +463,7 @@ void app_main(void) {
         .homed = false,
         .rotational_deadband = 3.0f, // 3 degrees deadband for rotation
         .vertical_deadband = 10.0f, // 10 units deadband for vertical movement
-        .vertical_duty_cycle = 0.7f, // 50% duty cycle for upward movement
+        .vertical_duty_cycle = 0.9f, // 50% duty cycle for upward movement
         .target = {
             .vertical_target = 0.0f,
             .rotation_target = 0.0f,
