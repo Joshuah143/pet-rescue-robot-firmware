@@ -36,6 +36,7 @@ typedef struct {
     float sweep_end_angle;
     float sweep_arm_extension;
     float sweep_speed;
+    bool game_start_request;
 } serial_control_params_t;
 
 // Callbacks for PID parameters

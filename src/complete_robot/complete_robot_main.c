@@ -26,24 +26,21 @@
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 0
 
-const char *TAG = "main_drive_train";
+const char *TAG = "main_complete_robot";
 
-ir_sensor_t wall_detect_ir = {.name = "wall_detect_ir",
-    .adc_unit = ADC_UNIT_1,
-    .analog_ch = ADC_CHANNEL_2,
-    .bitwidth = ADC_BITWIDTH_12,
-    .atten = ADC_ATTEN_DB_12,
-    .v_black_mv = 2500,
-    .v_white_mv = 100};
+#define GAME_START_PRESSED	( 1 << 0 )
+#define WALL_IR_STATE_LOW	( 1 << 1 )
+#define WALL_IR_STATE_HIGH ( 1 << 2 )
+
 // IR for line follow
-ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
+static ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_0,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
+static ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_3,
     .bitwidth = ADC_BITWIDTH_12,
@@ -52,20 +49,23 @@ ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .v_white_mv = 100};
 
 // IR for item detection
-ir_sensor_t left_detection_ir = {.name = "detection_left",
+static ir_sensor_t left_detection_ir = {.name = "detection_left",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_5,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-ir_sensor_t right_detection_ir = {.name = "detection_right",
+static ir_sensor_t right_detection_ir = {.name = "detection_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_0,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
+const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin
+const gpio_num_t GAME_START_PIN = GPIO_NUM_37; // Game start button pin
 
 // Static control parameters
 static PID drive_pid;
@@ -85,19 +85,43 @@ static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
 
+static EventGroupHandle_t master_event_group = NULL;
+
+void IRAM_ATTR game_start_isr_handler(void *arg) {
+    BaseType_t xHigherPriorityTaskWoken = pdTRUE; // we want to wake up the task immediately
+    xEventGroupSetBitsFromISR(master_event_group, GAME_START_PRESSED, &xHigherPriorityTaskWoken);
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
+
+void IRAM_ATTR wall_ir_isr_handler(void *arg) {
+    BaseType_t xHigherPriorityTaskWoken = pdTRUE; // we want to wake up the task immediately
+    if (gpio_get_level(WALL_DETECT_PIN) == 0) {
+        xEventGroupClearBitsFromISR(master_event_group, WALL_IR_STATE_HIGH);
+        xEventGroupSetBitsFromISR(master_event_group, WALL_IR_STATE_LOW, &xHigherPriorityTaskWoken);
+    } else {
+        xEventGroupClearBitsFromISR(master_event_group, WALL_IR_STATE_LOW);
+        xEventGroupSetBitsFromISR(master_event_group, WALL_IR_STATE_HIGH, &xHigherPriorityTaskWoken);
+    }
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
+
 // Task to update control parameters from Serial
 noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
-            // PID params are now updated via serial callback
+#if !USE_MANUAL_DRIVE
+            // Only call set_drive_speed in autonomous mode when drive system is initialized
+            set_drive_speed(params->magnitude);
+#else
+            // In manual mode, update the local variable directly
             drive_magnitude = params->magnitude;
+#endif
 
             drive_pid.Kp = params->drive_kp;
             drive_pid.Ki = params->drive_ki;
             drive_pid.Kd = params->drive_kd;
             //  ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
-
 #if USE_MANUAL_DRIVE
             // In manual mode, use serial control values
             float speed = params->magnitude; // Speed from magnitude slider
@@ -142,6 +166,14 @@ noreturn void control_params_task(void *pvParameters) {
                 
                 params->sweep_request = false; // Clear the flag
             }
+            
+            // Check for game start request
+            if (params->game_start_request) {
+                ESP_LOGI(TAG, "Executing game start command");
+                // Set the game start event bit
+                xEventGroupSetBits(master_event_group, GAME_START_PRESSED);
+                params->game_start_request = false; // Clear the flag
+            }
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }
@@ -164,9 +196,6 @@ noreturn void telemetry_task(void *pvParameters) {
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
 
-        // Always read wall detector ir
-        ir_sensor_read(&wall_detect_ir);
-
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -181,31 +210,28 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON *telemetry = cJSON_CreateObject();
         cJSON_AddNumberToObject(telemetry, "left_motor_actual", motor_left_speed);
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
-
+#if !USE_MANUAL_DRIVE
+        // Only get drive system speed if drive system is initialized (autonomous mode)
+        cJSON_AddNumberToObject(telemetry, "drive_sys_speed", drive_system_get_magnitude());
+#else
+        // In manual mode, use the drive_magnitude variable directly
+        cJSON_AddNumberToObject(telemetry, "drive_sys_speed", drive_magnitude);
+#endif
         // IR sensor data
         cJSON_AddNumberToObject(telemetry, "ir_left_mv", left_line_follow_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "wall_detect_ir", wall_detect_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
 
         // Add drive loop counter to see if task is running
 #if !USE_MANUAL_DRIVE
         const line_follow_state_t state = get_line_state();
-        const uint32_t counter = get_drive_loop_counter();
-        
-        // Debug log to see if these functions are being called
-        static uint32_t telem_debug_counter = 0;
-        if (telem_debug_counter++ % 10 == 0) {  // Log every 5 seconds (10 * 500ms)
-            ESP_LOGE(TAG, "TELEMETRY DEBUG: state=%d, counter=%lu, USE_MANUAL_DRIVE=%d", 
-                     (int)state, (unsigned long)counter, USE_MANUAL_DRIVE);
-        }
         
         cJSON_AddStringToObject(telemetry, "line_follow_state",
             state == LEFT_LINE_STATE ? "LEFT_LINE" :
             state == RIGHT_LINE_STATE ? "RIGHT_LINE" :
             "ERROR");
-        cJSON_AddNumberToObject(telemetry, "drive_loop_counter", counter);
+
 #else
         cJSON_AddNumberToObject(telemetry, "drive_loop_counter", -1);  // -1 indicates manual mode
         cJSON_AddStringToObject(telemetry, "line_follow_state", "MANUAL_MODE");
@@ -282,7 +308,31 @@ noreturn void telemetry_task(void *pvParameters) {
 
 // cppcheck-suppress unusedFunction
 void app_main(void) {
-    // Set custom log output to ensure logs don't interfere with serial protocol
+    master_event_group = xEventGroupCreate();
+
+    // Initialize GPIO for wall detection IR and game start button
+    gpio_config_t wall_ir_config = {
+        .pin_bit_mask = (1ULL << WALL_DETECT_PIN),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_ANYEDGE // Trigger on both edges
+    };
+    gpio_config(&wall_ir_config);
+
+    gpio_config_t game_start_config = {
+        .pin_bit_mask = (1ULL << GAME_START_PIN),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_ANYEDGE // Trigger on rising edge
+    };
+    gpio_config(&game_start_config);
+
+    // Install ISR handlers for wall detection and game start button
+    gpio_install_isr_service(ESP_INTR_FLAG_DEFAULT);
+    gpio_isr_handler_add(WALL_DETECT_PIN, wall_ir_isr_handler, NULL);
+    gpio_isr_handler_add(GAME_START_PIN, game_start_isr_handler, NULL);
 
     // Reduce logging from noisy components
     esp_log_level_set("pot", ESP_LOG_ERROR);
@@ -301,7 +351,6 @@ void app_main(void) {
     ir_sensor_init(&right_line_follow_ir);
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
-    ir_sensor_init(&wall_detect_ir);
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
     esp_err_t serial_ret = serial_protocol_init();
@@ -343,6 +392,7 @@ void app_main(void) {
 #else
     ESP_LOGI(TAG, "Starting in AUTONOMOUS mode");
     ESP_LOGE(TAG, "AUTONOMOUS MODE - Line following should be enabled!");
+#endif // USE_MANUAL_DRIVE
 
     PID_Config pid_cfg = {
         .Kp = 0.0005f,
@@ -353,6 +403,7 @@ void app_main(void) {
     };
     pid_init(&drive_pid, &pid_cfg);
 
+
     drive_sys_params_t drive_sys_params = {
         .pid_controller = &drive_pid,
         .motors = &drive_motors,
@@ -361,11 +412,8 @@ void app_main(void) {
         .sample_period_ms = 10,
         .ir1 = left_line_follow_ir, // left
         .ir2 = right_line_follow_ir, // right
-        .wall_detect_ir = wall_detect_ir,
         .right_detection_ir = right_detection_ir,
         .left_detection_ir = left_detection_ir};
-
-#endif // USE_MANUAL_DRIVE
 
     // Initialize arm control hardware
     // Configure potentiometer
@@ -420,44 +468,15 @@ void app_main(void) {
             TAG, "Failed to initialize vertical H-bridge: %s", esp_err_to_name(vertical_h_ret));
     }
 
-    ESP_LOGI(TAG, "Initializing MG90S servos...");
-
-    // Claw servo on GPIO 7
-    mg90s_config_t claw_servo_config = {
-        .gpio_num = GPIO_NUM_7,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_4,
-        .timer = LEDC_TIMER_1 // Use timer 1 (servos use LEDC_LOW_SPEED_MODE)
-    };
-
-    static mg90s_handle_t claw_servo;
-    esp_err_t claw_ret = mg90s_init(&claw_servo_config, &claw_servo);
-    if (claw_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize claw servo: %s", esp_err_to_name(claw_ret));
-    }
-
-    // Extension servo
-    mg90s_config_t extension_servo_config = {
-        .gpio_num = GPIO_NUM_8,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_5,
-        .timer = LEDC_TIMER_1 // Same timer as claw servo
-    };
-
-    static mg90s_handle_t extension_servo;
-    esp_err_t extension_ret = mg90s_init(&extension_servo_config, &extension_servo);
-    if (extension_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
-    }
-
+    // Create arm control config and mutex first
     static arm_control_config_t arm_config = {
         .servo = &arm_servo,
         .pot = &arm_pot,
         .encoder = &vertical_encoder,
         .h_bridge = &vertical_h_bridge,
-        .grab_servo = &claw_servo,
-        .extension_servo = &extension_servo,
-        .limit_switch_pin = GPIO_NUM_37, // Limit switch pin
+        .grab_servo = NULL, // Will be set after servo init
+        .extension_servo = NULL, // Will be set after servo init
+        .limit_switch_pin = GPIO_NUM_21, // Limit switch pin
         .sample_period_ms = 20, // 50Hz control loop
         .config_mutex = NULL,
         .homed = false,
@@ -474,25 +493,117 @@ void app_main(void) {
 
     arm_config.config_mutex = xSemaphoreCreateMutex();
 
-    // arm_control_init(&arm_config);
+    ESP_LOGI(TAG, "Initializing MG90S servos...");
 
-    // esp_err_t homing_ret = arm_control_home_vertical(); // Only returns when homing is complete
-    // if (homing_ret != ESP_OK) {
-        // ESP_LOGE(TAG, "Vertical homing failed: %s", esp_err_to_name(homing_ret));
-        // Optionally abort or retry here
-    // } else {
-        // ESP_LOGI(TAG, "Vertical homing complete. Proceeding to drive system init.");
-        esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
-        if (drive_ret == ESP_OK) {
-            ESP_LOGI(TAG, "Drive system initialized successfully!");
-        } else {
-            ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
-        }
-    // }
+    // Claw servo on GPIO 7
+    mg90s_config_t claw_servo_config = {
+        .gpio_num = GPIO_NUM_7,
+        .gpio_trig_num = GPIO_NUM_MAX,
+        .channel = LEDC_CHANNEL_4,
+        .timer = LEDC_TIMER_3 // Use timer 3 (servos use LEDC_LOW_SPEED_MODE)
+    };
+
+    ESP_LOGI(TAG, "CLAW SERVO CONFIG SET");
+
+    static mg90s_handle_t claw_servo;
+    esp_err_t claw_ret = mg90s_init(&claw_servo_config, &claw_servo);
+
+    ESP_LOGI(TAG, "CLAW SERVO INITIALIZED");
+    if (claw_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize claw servo: %s", esp_err_to_name(claw_ret));
+    }
+
+    // Extension servo - use channel that doesn't conflict with other channels
+    mg90s_config_t extension_servo_config = {
+        .gpio_num = GPIO_NUM_8,
+        .gpio_trig_num = GPIO_NUM_MAX,
+        .channel = LEDC_CHANNEL_0,  // Using channel 0 from LOW_SPEED_MODE (servos use LOW_SPEED_MODE, H-bridges use HIGH_SPEED_MODE)
+        .timer = LEDC_TIMER_3 // Same timer as claw servo
+    };
+
+    ESP_LOGI(TAG, "EXTENSION SERVO CONFIG SET");
+
+    static mg90s_handle_t extension_servo;
+    esp_err_t extension_ret = mg90s_init(&extension_servo_config, &extension_servo);
+    if (extension_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
+    }
+
+    ESP_LOGI(TAG, "EXTENSION SERVO INITIALIZED");
+
+    // Now set the servo pointers in arm_config
+    arm_config.grab_servo = &claw_servo;
+    arm_config.extension_servo = &extension_servo;
+
+    arm_control_init(&arm_config);
+
+    ESP_LOGI(TAG, "ARM SERVO CONFIG SET");
+
+#if !USE_MANUAL_DRIVE
+    esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
+    if (drive_ret == ESP_OK) {
+        ESP_LOGI(TAG, "Drive system initialized successfully!");
+    } else {
+        ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
+    }
+#endif
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+
+    ESP_LOGI(TAG, "Starting control loop");
 }
 
-#endif // COMPLETE_ROBOT
+
+
+#if !USE_MANUAL_DRIVE
+
+noreturn void auto_control_task(void *pvParameters) {
+    // init robot on boot
+    // this is algo init NOT sensor init, for example, homing the arm, setting initial PID values, NOT setting up IR sensors
+    while (1) {
+        // wait till the start button is clicked
+        xEventGroupWaitBits(master_event_group,
+            GAME_START_PRESSED,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        ESP_LOGI(TAG, "Auto control task started");
+
+        set_drive_speed(0.5f); // drive to door
+
+        // wait for wall IR to go high, then wait for it to go low
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_HIGH,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        // stop after wall is cleared
+        set_drive_speed(0.0f);
+
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            -50,
+            -70,
+            100,
+            3
+            );
+
+        // TODO: LIFT PET AND CONTINUE TO WINDOW
+
+
+    }
+}
+
+#endif
+
+#endif

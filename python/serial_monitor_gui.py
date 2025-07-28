@@ -16,7 +16,7 @@ class RobotControlGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("ESP32 Robot Control - Serial Interface")
-        self.root.geometry("1200x900")
+        self.root.geometry("1400x1000")
         
         self.serial_port = None
         self.serial_thread = None
@@ -49,9 +49,33 @@ class RobotControlGUI:
         self.status_label = ttk.Label(conn_frame, text="Disconnected", foreground="red")
         self.status_label.grid(row=0, column=4, padx=20)
         
-        # Control frame
-        control_frame = ttk.LabelFrame(self.root, text="Motor Control", padding=10)
-        control_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=5)
+        # Create a main paned window for better layout control
+        main_paned = ttk.PanedWindow(self.root, orient="horizontal")
+        main_paned.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=10, pady=5)
+        
+        # Create container frame for scrollable controls
+        control_container = ttk.Frame(main_paned)
+        
+        # Create scrollable frame for controls
+        control_canvas = tk.Canvas(control_container, width=400)
+        control_scrollbar = ttk.Scrollbar(control_container, orient="vertical", command=control_canvas.yview)
+        scrollable_frame = ttk.Frame(control_canvas)
+        
+        scrollable_frame.bind(
+            "<Configure>",
+            lambda e: control_canvas.configure(scrollregion=control_canvas.bbox("all"))
+        )
+        
+        control_canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        control_canvas.configure(yscrollcommand=control_scrollbar.set)
+        
+        # Pack canvas and scrollbar in the container
+        control_canvas.pack(side="left", fill="both", expand=True)
+        control_scrollbar.pack(side="right", fill="y")
+        
+        # Control frame inside scrollable area
+        control_frame = ttk.LabelFrame(scrollable_frame, text="Motor Control", padding=10)
+        control_frame.pack(fill="both", expand=True, padx=5, pady=5)
         
         # Speed/Direction controls
         ttk.Label(control_frame, text="Speed:").grid(row=0, column=0, sticky="w")
@@ -172,15 +196,27 @@ class RobotControlGUI:
         self.extension_servo_label = ttk.Label(control_frame, text="90°")
         self.extension_servo_label.grid(row=15, column=2)
         
+        # Control buttons section
+        ttk.Label(control_frame, text="--- Control Buttons ---", font=("Arial", 10, "bold")).grid(row=16, column=0, columnspan=3, pady=(10, 5))
+        
+        # Game Start button
+        self.game_start_btn = tk.Button(control_frame, text="GAME START", command=self.game_start,
+                                      bg="green", fg="white", font=("Arial", 14, "bold"),
+                                      width=18, height=2)
+        self.game_start_btn.grid(row=17, column=0, columnspan=3, pady=5)
+        
         # Big STOP button
-        self.stop_btn = tk.Button(control_frame, text="STOP", command=self.emergency_stop,
-                                 bg="red", fg="white", font=("Arial", 16, "bold"),
-                                 width=20, height=2)
-        self.stop_btn.grid(row=16, column=0, columnspan=3, pady=10)
+        self.stop_btn = tk.Button(control_frame, text="EMERGENCY STOP", command=self.emergency_stop,
+                                 bg="red", fg="white", font=("Arial", 14, "bold"),
+                                 width=18, height=2)
+        self.stop_btn.grid(row=18, column=0, columnspan=3, pady=5)
+        
+        # Right side container for PID and telemetry
+        right_container = ttk.Frame(main_paned)
         
         # PID frame
-        pid_frame = ttk.LabelFrame(self.root, text="PID Parameters", padding=10)
-        pid_frame.grid(row=1, column=1, sticky="nsew", padx=10, pady=5)
+        pid_frame = ttk.LabelFrame(right_container, text="PID Parameters", padding=10)
+        pid_frame.pack(fill="x", padx=5, pady=5)
         
         # Headers
         ttk.Label(pid_frame, text="Parameter", font=("Arial", 10, "bold")).grid(row=0, column=0, sticky="w")
@@ -212,12 +248,16 @@ class RobotControlGUI:
         self.pid_update_btn = ttk.Button(pid_frame, text="Update PID", command=self.update_pid)
         self.pid_update_btn.grid(row=4, column=0, columnspan=3, pady=10)
         
-        # Telemetry frame
-        telem_frame = ttk.LabelFrame(self.root, text="Telemetry", padding=10)
-        telem_frame.grid(row=2, column=0, columnspan=2, sticky="nsew", padx=10, pady=5)
+        # Add the containers to paned window
+        main_paned.add(control_container, weight=1)
+        main_paned.add(right_container, weight=2)
         
-        # Create telemetry display
-        self.telem_tree = ttk.Treeview(telem_frame, columns=("value",), height=10)
+        # Telemetry frame (bigger)
+        telem_frame = ttk.LabelFrame(right_container, text="Telemetry", padding=10)
+        telem_frame.pack(fill="both", expand=True, padx=5, pady=5)
+        
+        # Create telemetry display with more height
+        self.telem_tree = ttk.Treeview(telem_frame, columns=("value",), height=20)
         self.telem_tree.heading("#0", text="Parameter")
         self.telem_tree.heading("value", text="Value")
         self.telem_tree.grid(row=0, column=0, sticky="nsew")
@@ -227,20 +267,23 @@ class RobotControlGUI:
         telem_scroll.grid(row=0, column=1, sticky="ns")
         self.telem_tree.configure(yscrollcommand=telem_scroll.set)
         
-        # Log frame
+        # Log frame (bigger, at bottom)
         log_frame = ttk.LabelFrame(self.root, text="Serial Log", padding=10)
-        log_frame.grid(row=3, column=0, columnspan=2, sticky="nsew", padx=10, pady=5)
+        log_frame.grid(row=2, column=0, columnspan=2, sticky="nsew", padx=10, pady=5)
         
-        self.log_text = scrolledtext.ScrolledText(log_frame, height=10, wrap=tk.WORD)
+        self.log_text = scrolledtext.ScrolledText(log_frame, height=15, wrap=tk.WORD)
         self.log_text.grid(row=0, column=0, sticky="nsew")
         
         # Configure grid weights
         self.root.columnconfigure(0, weight=1)
         self.root.columnconfigure(1, weight=1)
-        self.root.rowconfigure(2, weight=1)
-        self.root.rowconfigure(3, weight=1)
+        self.root.rowconfigure(1, weight=3)  # Main content area
+        self.root.rowconfigure(2, weight=1)  # Log area
         telem_frame.columnconfigure(0, weight=1)
+        telem_frame.rowconfigure(0, weight=1)
         log_frame.columnconfigure(0, weight=1)
+        log_frame.rowconfigure(0, weight=1)
+        right_container.rowconfigure(1, weight=1)  # Make telemetry expand
     
     def update_serial_ports(self):
         """Update available serial ports"""
@@ -499,6 +542,19 @@ class RobotControlGUI:
         self.log("EMERGENCY STOP - Speed set to 0")
         # Trigger the control change to send the update immediately
         self.on_control_change(None)
+    
+    def game_start(self):
+        """Send game start command"""
+        if not self.running or not self.serial_port:
+            self.log("Not connected - cannot send game start")
+            return
+        
+        msg = {
+            "type": "game_start"
+        }
+        
+        self.send_message(msg)
+        self.log("GAME START signal sent!")
     
     def send_message(self, msg):
         """Send message to ESP32"""

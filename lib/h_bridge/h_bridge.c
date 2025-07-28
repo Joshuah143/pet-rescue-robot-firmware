@@ -87,7 +87,7 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
  *                  positive values turn right, and 0 goes straight
  * @return esp_err_t ESP_OK on success, error code on failure
  */
-esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direction) {
+esp_err_t set_motor_control(h_bridge_handle_t *handle, const float speed, const float direction) {
     if (handle == NULL || !handle->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
