@@ -30,12 +30,10 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .drive_kp = 0.0005f,
     .drive_ki = 0.0000f,
     .drive_kd = 0.0f,
-    .arm_target_angle = 0.0f,
-    .vertical_target_height = 0.0f,
-    .vertical_up_duty = 0.5f,
-    .vertical_down_duty = 0.3f,
-    .claw_servo_angle = 90.0f,
-    .extension_servo_angle = 90.0f,
+    .base_servo_angle = 90.0f,     // Center position
+    .shoulder_servo_angle = 90.0f, // Center position
+    .elbow_servo_angle = 90.0f,    // Center position
+    .gripper_servo_angle = 90.0f,  // Center position
     .v_black_mv_sensor1 = 2500,
     .v_white_mv_sensor1 = 100,
     .v_black_mv_sensor2 = 2500,
@@ -97,29 +95,21 @@ static void process_json_message(const char *json_str) {
             if ((item = cJSON_GetObjectItem(root, "direction")) != NULL && cJSON_IsNumber(item)) {
                 control_params.direction = (float)item->valuedouble;
             }
-            if ((item = cJSON_GetObjectItem(root, "arm_target_angle")) != NULL &&
+            if ((item = cJSON_GetObjectItem(root, "base_servo_angle")) != NULL &&
                 cJSON_IsNumber(item)) {
-                control_params.arm_target_angle = (float)item->valuedouble;
+                control_params.base_servo_angle = (float)item->valuedouble;
             }
-            if ((item = cJSON_GetObjectItem(root, "vertical_target_height")) != NULL &&
+            if ((item = cJSON_GetObjectItem(root, "shoulder_servo_angle")) != NULL &&
                 cJSON_IsNumber(item)) {
-                control_params.vertical_target_height = (float)item->valuedouble;
+                control_params.shoulder_servo_angle = (float)item->valuedouble;
             }
-            if ((item = cJSON_GetObjectItem(root, "vertical_up_duty")) != NULL &&
+            if ((item = cJSON_GetObjectItem(root, "elbow_servo_angle")) != NULL &&
                 cJSON_IsNumber(item)) {
-                control_params.vertical_up_duty = (float)item->valuedouble;
+                control_params.elbow_servo_angle = (float)item->valuedouble;
             }
-            if ((item = cJSON_GetObjectItem(root, "vertical_down_duty")) != NULL &&
+            if ((item = cJSON_GetObjectItem(root, "gripper_servo_angle")) != NULL &&
                 cJSON_IsNumber(item)) {
-                control_params.vertical_down_duty = (float)item->valuedouble;
-            }
-            if ((item = cJSON_GetObjectItem(root, "claw_servo_angle")) != NULL &&
-                cJSON_IsNumber(item)) {
-                control_params.claw_servo_angle = (float)item->valuedouble;
-            }
-            if ((item = cJSON_GetObjectItem(root, "extension_servo_angle")) != NULL &&
-                cJSON_IsNumber(item)) {
-                control_params.extension_servo_angle = (float)item->valuedouble;
+                control_params.gripper_servo_angle = (float)item->valuedouble;
             }
 
             // Update sensor calibration values

@@ -3,7 +3,7 @@
 //
 
 #include "sweep.h"
-#include "arm_control.h"
+#include "arm_ik_control.h"
 #include "irs.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -39,23 +39,24 @@ esp_err_t sweep_for_pet(
     ESP_LOGI(TAG, "Starting sweep: [%.1f → %.1f] @ %.1f°/step",
              start_angle, end_angle, step_size);
 
-    // 1) Prep: extend and open claw
-    ret = set_claw_extension(initial_extension);
+    // 1) Prep: extend arm and open gripper
+    // Convert extension distance to x,y coordinates
+    float x_pos = initial_extension;  // Extension is forward distance
+    float y_pos = 50.0f;  // Fixed height for sweep
+    
+    ret = arm_set_gripper(100.0f);  // 100% = fully open
     if (ret != ESP_OK) return ret;
 
-    ret = set_claw_grab(180);  // 180 = fully open
+    // Move to start position
+    ret = arm_set_position(x_pos, y_pos, start_angle);
     if (ret != ESP_OK) return ret;
-
-    set_arm_angle(start_angle);
-    vTaskDelay(1000);
-    set_arm_height(0);
-    vTaskDelay(2000);
+    vTaskDelay(pdMS_TO_TICKS(1000));
 
     // 2) Sweep
     for (float angle = start_angle; angle <= end_angle; angle += step_size) {
-        ret = set_arm_angle(angle);
+        ret = arm_set_position(x_pos, y_pos, angle);
         if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "Failed to angle → %.1f: %s",
+            ESP_LOGE(TAG, "Failed to move to angle %.1f: %s",
                      angle, esp_err_to_name(ret));
             return ret;
         }
@@ -83,22 +84,26 @@ esp_err_t sweep_for_pet(
     }
 
     // 3) Grab sequence
-    float new_ext = fmin(initial_extension + EXTENSION_STEP, 180.0f);
-    ESP_LOGI(TAG, "Extending arm to %.1f° for grab", new_ext);
-    ret = set_claw_extension(new_ext);
+    float new_x = fmin(x_pos + EXTENSION_STEP, 180.0f);
+    ESP_LOGI(TAG, "Extending arm to %.1fmm for grab", new_x);
+    // Get current angle
+    float current_base_angle;
+    arm_get_position(NULL, NULL, &current_base_angle);
+    
+    ret = arm_set_position(new_x, y_pos, current_base_angle);
     if (ret != ESP_OK) return ret;
     vTaskDelay(pdMS_TO_TICKS(500));
 
-    ESP_LOGI(TAG, "Closing claw");
-    ret = set_claw_grab(0);     // 0 = fully closed
+    ESP_LOGI(TAG, "Closing gripper");
+    ret = arm_set_gripper(0.0f);     // 0% = fully closed
     if (ret != ESP_OK) return ret;
     vTaskDelay(pdMS_TO_TICKS(500));
 
-    // 4) Lift to height 4000
-    ESP_LOGI(TAG, "Raising to height 4000");
-    ret = set_arm_height(4000);
+    // 4) Lift to higher position
+    ESP_LOGI(TAG, "Raising arm to 150mm height");
+    ret = arm_set_position(new_x, 150.0f, current_base_angle);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to set height: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to raise arm: %s", esp_err_to_name(ret));
         return ret;
     }
     vTaskDelay(pdMS_TO_TICKS(500));
