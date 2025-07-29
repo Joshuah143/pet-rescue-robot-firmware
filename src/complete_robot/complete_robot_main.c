@@ -24,7 +24,7 @@
 #include "sweep.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 0
+#define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_complete_robot";
 
@@ -222,6 +222,7 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
+        cJSON_AddBoolToObject(telemetry, "wall_detected", gpio_get_level(WALL_DETECT_PIN) == 0); // Wall detection IR state
 
         // Add drive loop counter to see if task is running
 #if !USE_MANUAL_DRIVE
@@ -599,8 +600,6 @@ noreturn void auto_control_task(void *pvParameters) {
             );
 
         // TODO: LIFT PET AND CONTINUE TO WINDOW
-
-
     }
 }
 

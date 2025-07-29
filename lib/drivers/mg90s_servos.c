@@ -6,37 +6,12 @@
 #include <inttypes.h>
 #include <stdlib.h>
 
-// Trigger code commented out for now
-
 static const char *TAG = "mg90s_servo";
-// static QueueHandle_t gpio_evt_queue = NULL;
 
 static uint32_t us_to_duty(const mg90s_handle_t *s, uint16_t us) {
     const uint32_t period_us = 1000000UL / MG90S_PWM_FREQ_HZ; // 20 000
     return (us * MG90S_MAX_DUTY) / period_us;                 // scale
 }
-
-// static void IRAM_ATTR trigger_isr_handler(void *arg) {
-//     mg90s_handle_t *handle = (mg90s_handle_t *)arg;
-//     xQueueSendFromISR(gpio_evt_queue, &handle, NULL);
-// }
-
-// static void trigger_task(void *arg) {
-//     mg90s_handle_t *handle;
-//     for (;;) {
-//         if (xQueueReceive(gpio_evt_queue, &handle, portMAX_DELAY)) {
-//             ESP_LOGI(TAG, "GPIO[%d] intr, val: %d", (int)(handle->cfg.gpio_trig_num),
-//                 gpio_get_level(handle->cfg.gpio_trig_num));
-//
-//             mg90s_set_angle(handle, 180);
-//             vTaskDelay(pdMS_TO_TICKS(2000));
-//             mg90s_set_angle(handle, 0);
-//             xQueueReset(gpio_evt_queue);
-//         }
-//     }
-// }
-
-/* API */
 
 esp_err_t mg90s_init(const mg90s_config_t *cfg, mg90s_handle_t *handle) {
     ESP_RETURN_ON_FALSE(cfg && handle, ESP_ERR_INVALID_ARG, TAG, "bad arg");
@@ -75,18 +50,6 @@ esp_err_t mg90s_init(const mg90s_config_t *cfg, mg90s_handle_t *handle) {
             .pull_up_en = GPIO_PULLUP_ENABLE,
         };
         gpio_config(&io_conf);
-
-
-        // create a queue to handle gpio event from isr (only create once)
-        // if (gpio_evt_queue == NULL) {
-        //     gpio_evt_queue = xQueueCreate(10, sizeof(uint32_t));
-        // }
-        // start gpio task
-        // xTaskCreate(trigger_task, "gpio_task", 2048, NULL, 10, NULL);
-        // install gpio isr service
-        // gpio_install_isr_service(ESP_INTR_FLAG_DEFAULT); CALLED IN MAIN FILE!!!
-        // hook isr handler for specific gpio pin
-        // gpio_isr_handler_add(handle->cfg.gpio_trig_num, trigger_isr_handler, (void *)handle);
     }
 
     ESP_LOGI(TAG, "Initializing MG90S Servos 4");
@@ -95,20 +58,20 @@ esp_err_t mg90s_init(const mg90s_config_t *cfg, mg90s_handle_t *handle) {
     return mg90s_set_angle(handle, 0.0f);
 }
 
-esp_err_t mg90s_set_angle(mg90s_handle_t *h, float deg) {
-    ESP_RETURN_ON_FALSE(h, ESP_ERR_INVALID_ARG, TAG, "handle");
+esp_err_t mg90s_set_angle(mg90s_handle_t *servo, float deg) {
+    ESP_RETURN_ON_FALSE(servo, ESP_ERR_INVALID_ARG, TAG, "handle");
 
     if (deg < 0)
         deg = 0;
     if (deg > MAX_DEG)
         deg = MAX_DEG;
-    h->position_deg = deg;
+    servo->position_deg = (uint32_t) deg;
 
-    uint16_t us = MIN_US + (uint32_t)((MAX_US - MIN_US) * (deg / MAX_DEG));
+    const uint16_t us = MIN_US + (uint32_t)((MAX_US - MIN_US) * (deg / MAX_DEG));
 
     // ESP_LOGI(TAG, "max_deg=%u  target_deg=%.1f", MAX_DEG, deg);
 
-    return mg90s_set_pulse_us(h, us);
+    return mg90s_set_pulse_us(servo, us);
 }
 
 esp_err_t mg90s_set_pulse_us(mg90s_handle_t *h, uint16_t us) {
@@ -120,3 +83,36 @@ esp_err_t mg90s_set_pulse_us(mg90s_handle_t *h, uint16_t us) {
 
     return ledc_update_duty(LEDC_LOW_SPEED_MODE, h->cfg.channel);
 }
+
+// Trigger code commented out for now
+
+// static void IRAM_ATTR trigger_isr_handler(void *arg) {
+//     mg90s_handle_t *handle = (mg90s_handle_t *)arg;
+//     xQueueSendFromISR(gpio_evt_queue, &handle, NULL);
+// }
+
+// static void trigger_task(void *arg) {
+//     mg90s_handle_t *handle;
+//     for (;;) {
+//         if (xQueueReceive(gpio_evt_queue, &handle, portMAX_DELAY)) {
+//             ESP_LOGI(TAG, "GPIO[%d] intr, val: %d", (int)(handle->cfg.gpio_trig_num),
+//                 gpio_get_level(handle->cfg.gpio_trig_num));
+//
+//             mg90s_set_angle(handle, 180);
+//             vTaskDelay(pdMS_TO_TICKS(2000));
+//             mg90s_set_angle(handle, 0);
+//             xQueueReset(gpio_evt_queue);
+//         }
+//     }
+// }
+
+// create a queue to handle gpio event from isr (only create once)
+// if (gpio_evt_queue == NULL) {
+//     gpio_evt_queue = xQueueCreate(10, sizeof(uint32_t));
+// }
+// start gpio task
+// xTaskCreate(trigger_task, "gpio_task", 2048, NULL, 10, NULL);
+// install gpio isr service
+// gpio_install_isr_service(ESP_INTR_FLAG_DEFAULT); CALLED IN MAIN FILE!!!
+// hook isr handler for specific gpio pin
+// gpio_isr_handler_add(handle->cfg.gpio_trig_num, trigger_isr_handler, (void *)handle);
