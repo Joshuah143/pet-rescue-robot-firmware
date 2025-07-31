@@ -194,7 +194,7 @@ noreturn void control_params_task(void *pvParameters) {
                               params->elbow_servo_angle, params->gripper_servo_angle);
 
             // Update arm IK directly
-            arm_set_position(params->x_distance, params->y_distance, params->theta_angle);
+            // arm_set_position(params->x_distance, params->y_distance, params->theta_angle);
 
             // Check for home request
             if (params->home_vertical_request) {
@@ -405,9 +405,9 @@ void app_main(void) {
     init_blinky_task(BLINKY_PIN);
 
     dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_22,
-        .motor_a_rev_pwm_pin = GPIO_NUM_19,
-        .motor_b_fwd_pwm_pin = GPIO_NUM_5,
-        .motor_b_rev_pwm_pin = GPIO_NUM_4,
+        .motor_a_rev_pwm_pin = GPIO_NUM_5,
+        .motor_b_fwd_pwm_pin = GPIO_NUM_19,
+        .motor_b_rev_pwm_pin = GPIO_NUM_14,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
         .motor_a_rev_pwm_channel = LEDC_CHANNEL_1,
         .motor_b_fwd_pwm_channel = LEDC_CHANNEL_2,

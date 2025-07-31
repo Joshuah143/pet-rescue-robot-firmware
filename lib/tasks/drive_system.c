@@ -151,9 +151,9 @@ line_follow_state_t get_line_state(void) {
 }
 
 void set_drive_speed(const float speed) {
-    // Check range [0, 1]
-    if (speed < 0.0f || speed > 1.0f) {
-        ESP_LOGE(TAG, "Error: Speed %.2f out of range [0, 1]", speed);
+    // Check range [-1, 1]
+    if (speed < -1.0f || speed > 1.0f) {
+        ESP_LOGE(TAG, "Error: Speed %.2f out of range [-1, 1]", speed);
         return;
     }
     

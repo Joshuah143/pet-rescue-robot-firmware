@@ -100,11 +100,11 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, const float speed, const 
     float right_motor_speed = speed - direction;
 
     /* 1)  Shift upward whenever either wheel would go negative -------- */
-    float min_val = fminf(left_motor_speed, right_motor_speed);
-    if (min_val < 0.0f) {
-        left_motor_speed  -= min_val;   // add |min_val| to both
-        right_motor_speed -= min_val;   // smallest one becomes 0
-    }
+    // float min_val = fminf(left_motor_speed, right_motor_speed);
+    // if (min_val < 0.0f) {
+    //     left_motor_speed  -= min_val;   // add |min_val| to both
+    //     right_motor_speed -= min_val;   // smallest one becomes 0
+    // }
 
     /* 2)  Uniformly scale down if we now exceed the 0.98 ceiling ------- */
     float max_val = fmaxf(left_motor_speed, right_motor_speed);

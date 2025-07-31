@@ -51,10 +51,10 @@ esp_err_t arm_direct_set_all(float base_angle, float shoulder_angle,
     ret |= arm_direct_set_elbow(elbow_angle);
     ret |= arm_direct_set_gripper(gripper_angle);
     
-    if (ret == ESP_OK) {
-        ESP_LOGI(TAG, "Set angles - B:%.1f° S:%.1f° E:%.1f° G:%.1f°",
-                 base_angle, shoulder_angle, elbow_angle, gripper_angle);
-    }
+    // if (ret == ESP_OK) {
+    //     ESP_LOGI(TAG, "Set angles - B:%.1f° S:%.1f° E:%.1f° G:%.1f°",
+    //              base_angle, shoulder_angle, elbow_angle, gripper_angle);
+    // }
     
     return ret;
 }
