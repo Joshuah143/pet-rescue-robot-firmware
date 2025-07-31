@@ -5,6 +5,10 @@
 #include <string.h>
 #include <stdnoreturn.h>
 
+#define L1mm 197
+#define L2mm 145
+
+
 static const char *TAG = "arm_control";
 static arm_control_config_t *arm_control_config;
 
