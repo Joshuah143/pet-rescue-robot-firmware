@@ -45,7 +45,8 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .sweep_start_angle = -60.0f,
     .sweep_end_angle = 60.0f,
     .sweep_arm_extension = 90.0f,
-    .sweep_speed = 2.0f};
+    .sweep_speed = 2.0f,
+    .game_start_request = false};
 
 static SemaphoreHandle_t params_mutex = NULL;
 
@@ -198,6 +199,16 @@ static void process_json_message(const char *json_str) {
             ESP_LOGI(TAG, "Sweep for pet command received: start=%.1f, end=%.1f, ext=%.1f, speed=%.1f",
                      control_params.sweep_start_angle, control_params.sweep_end_angle,
                      control_params.sweep_arm_extension, control_params.sweep_speed);
+            serial_protocol_send_ack(MSG_TYPE_CONTROL);
+        }
+    } else if (strcmp(type->valuestring, "game_start") == 0) {
+        // Handle game start command
+        ESP_LOGI(TAG, "Game start command received");
+        
+        // Set the game start flag so main code can handle it
+        if (xSemaphoreTake(params_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+            control_params.game_start_request = true;
+            xSemaphoreGive(params_mutex);
             serial_protocol_send_ack(MSG_TYPE_CONTROL);
         }
     }

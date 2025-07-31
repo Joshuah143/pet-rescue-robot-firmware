@@ -16,9 +16,9 @@ typedef struct {
     uint32_t sample_period_ms;
     ir_sensor_t ir1;
     ir_sensor_t ir2;
-    ir_sensor_t wall_detect_ir;
     ir_sensor_t left_detection_ir;
     ir_sensor_t right_detection_ir;
+    SemaphoreHandle_t speed_mutex;
 } drive_sys_params_t;
 
 typedef enum {
@@ -47,6 +47,8 @@ PID *drive_system_get_pid_controller(void);
 float drive_system_get_magnitude(void);
 
 line_follow_state_t get_line_state(void);
-uint32_t get_drive_loop_counter(void);
+
+void set_drive_speed(float speed);
+
 
 #endif // DRIVE_SYSTEM_H
