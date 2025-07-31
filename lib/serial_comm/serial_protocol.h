@@ -25,6 +25,7 @@ typedef struct {
     float shoulder_servo_angle; // Shoulder servo angle 0-180
     float elbow_servo_angle;    // Elbow servo angle 0-180
     float gripper_servo_angle;  // Gripper servo angle 0-180
+    float x_distance;
     uint16_t v_black_mv_sensor1;
     uint16_t v_white_mv_sensor1;
     uint16_t v_black_mv_sensor2;

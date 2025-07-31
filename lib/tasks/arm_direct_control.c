@@ -65,7 +65,7 @@ esp_err_t arm_direct_set_base(float angle) {
     }
     
     // Clamp to valid range
-    angle = (angle < 0.0f) ? 0.0f : (angle > 180.0f) ? 180.0f : angle;
+    angle = (angle < 0.0f) ? 0.0f : (angle > 180.0f) ? 180.0f : angle; // Jack's Note: redundant
     
     esp_err_t ret = mg90s_set_angle(arm_config->base_servo, angle);
     if (ret == ESP_OK) {

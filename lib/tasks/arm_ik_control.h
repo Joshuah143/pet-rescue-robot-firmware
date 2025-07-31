@@ -97,5 +97,4 @@ esp_err_t arm_set_joints(float base_deg, float shoulder_deg, float elbow_deg);
  */
 bool arm_is_reachable(float x_mm, float y_mm);
 
-
-#endif // ARM_IK_CONTROL_H
+#endif // ARM_IK_CONTROL_H  

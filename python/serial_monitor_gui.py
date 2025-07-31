@@ -12,6 +12,8 @@ import json
 import threading
 import queue
 import time
+import threading
+
 class RobotControlGUI:
     def __init__(self, root):
         self.root = root
@@ -97,7 +99,7 @@ class RobotControlGUI:
         # Arm servo control
         ttk.Label(control_frame, text="--- Arm Servo Control ---", font=("Arial", 10, "bold")).grid(row=2, column=0, columnspan=3, pady=(10, 5))
         
-        # Base servo
+        # Base servo EDIT THIS
         ttk.Label(control_frame, text="Base Servo:").grid(row=3, column=0, sticky="w")
         self.base_servo_var = tk.DoubleVar(value=90)  # 90° default
         self.base_servo_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.base_servo_var,
@@ -132,6 +134,36 @@ class RobotControlGUI:
         self.gripper_servo_scale.grid(row=6, column=1, padx=5)
         self.gripper_servo_label = ttk.Label(control_frame, text="90°")
         self.gripper_servo_label.grid(row=6, column=2)
+
+        # Arm IK control
+        ttk.Label(control_frame, text="--- Arm IK Control ---", font=("Arial", 10, "bold")).grid(row=17, column=0, columnspan=3, pady=(10, 5))
+
+        # X
+        ttk.Label(control_frame, text="X:").grid(row=18, column=0, sticky="w")
+        self.x_var = tk.DoubleVar(value=0) # 0 default (retracted)
+        self.x_scale = ttk.Scale(control_frame, from_=0, to=200, variable=self.x_var,
+                                        command=self.on_control_change, orient="horizontal", length=200)
+        self.x_scale.grid(row=18, column=1, padx=5)
+        self.x_label = ttk.Label(control_frame, text="0mm")
+        self.x_label.grid(row=18, column=2)
+
+        # Y
+        ttk.Label(control_frame, text="Y:").grid(row=19, column=0, sticky="w")
+        self.y_var = tk.DoubleVar(value=0) # 0 default (retracted)
+        self.y_scale = ttk.Scale(control_frame, from_=0, to=200, variable=self.y_var,
+                                        command=self.on_control_change, orient="horizontal", length=200)
+        self.y_scale.grid(row=19, column=1, padx=5)
+        self.y_label = ttk.Label(control_frame, text="0mm")
+        self.y_label.grid(row=19, column=2)
+
+        # Theta
+        ttk.Label(control_frame, text="Theta:").grid(row=20, column=0, sticky="w")
+        self.theta_var = tk.DoubleVar(value=0) # 0 default (retracted)
+        self.theta_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.theta_var,
+                                        command=self.on_control_change, orient="horizontal", length=200)
+        self.theta_scale.grid(row=20, column=1, padx=5)
+        self.theta_label = ttk.Label(control_frame, text="0°")
+        self.theta_label.grid(row=20, column=2)
         
         # Center all servos button
         self.center_btn = ttk.Button(control_frame, text="Center All Servos", command=self.center_servos)
@@ -250,6 +282,9 @@ class RobotControlGUI:
         telem_scroll = ttk.Scrollbar(telem_frame, orient="vertical", command=self.telem_tree.yview)
         telem_scroll.grid(row=0, column=1, sticky="ns")
         self.telem_tree.configure(yscrollcommand=telem_scroll.set)
+
+        # keep track of rows so we can update instead of deleting
+        self.telem_items = {}
         
         # Log frame (bigger, at bottom)
         log_frame = ttk.LabelFrame(self.root, text="Serial Log", padding=10)
@@ -352,14 +387,16 @@ class RobotControlGUI:
                                 # Not valid JSON, treat as log
                                 self.log(line)
                         else:
-                            # Regular log message
-                            self.log(line)
+                            # Regular log message – hand off to GUI thread
+                            self.rx_queue.put({"_type": "log", "text": line})
                     
                     buffer = lines[-1]  # Keep incomplete last line
                     
                     # Keep only last 5000 chars to prevent memory issues
                     if len(buffer) > 5000:
                         buffer = buffer[-5000:]
+                    time.sleep(0.5)
+                    continue
             except Exception as e:
                 self.log(f"RX error: {e}")
                 time.sleep(0.1)
@@ -369,10 +406,14 @@ class RobotControlGUI:
         try:
             while not self.rx_queue.empty():
                 frame = self.rx_queue.get_nowait()
+                # 1: plain dict sent above
+                if isinstance(frame, dict) and frame.get("_type") == "log":
+                    self.log(frame["text"])        # ← runs on main thread now
+                    continue
+                # 2: everything else is still JSON text
                 try:
                     msg = json.loads(frame)
                     self.handle_message(msg)
-                    # Don't log telemetry updates to reduce clutter
                 except json.JSONDecodeError as e:
                     self.log(f"JSON decode error: {e}")
                     # Only log first 100 chars of invalid JSON
@@ -407,31 +448,44 @@ class RobotControlGUI:
             self.log(f"Error: {msg.get('error', 'Unknown error')}")
     
     def update_telemetry(self, data):
-        """Update telemetry display"""
-        # Clear existing items
-        for item in self.telem_tree.get_children():
-            self.telem_tree.delete(item)
-        
-        # Add new data
-        for key, value in data.items():
-            if isinstance(value, float):
-                display_value = f"{value:.2f}"
-            else:
-                display_value = str(value)
-            self.telem_tree.insert("", "end", text=key, values=(display_value,))
-        
-        # Force GUI update
-        self.telem_tree.update_idletasks()
+        """Thread-safe, scroll-safe telemetry refresh"""
+
+        def _refresh():
+            # ① update existing rows or insert new ones
+            for key, value in data.items():
+                display = f"{value:.2f}" if isinstance(value, float) else str(value)
+                if key in self.telem_items:
+                    self.telem_tree.item(self.telem_items[key], values=(display,))
+                else:
+                    iid = self.telem_tree.insert("", "end", text=key, values=(display,))
+                    self.telem_items[key] = iid
+
+            # ② remove rows that disappeared from the new packet
+            for key in list(self.telem_items):
+                if key not in data:
+                    self.telem_tree.delete(self.telem_items[key])
+                    del self.telem_items[key]
+
+        # always run _refresh on the Tk main thread
+        if threading.current_thread() is threading.main_thread():
+            _refresh()
+        else:
+            self.root.after(0, _refresh)
     
     def update_config(self, config):
-        """Update configuration display"""
-        # Update actual value labels - NOT the entry fields
-        if 'drive_kp' in config:
-            self.kp_actual_label.config(text=f"{config['drive_kp']:.4f}")
-        if 'drive_ki' in config:
-            self.ki_actual_label.config(text=f"{config['drive_ki']:.4f}")
-        if 'drive_kd' in config:
-            self.kd_actual_label.config(text=f"{config['drive_kd']:.4f}")
+        """Thread-safe update of the green “actual” PID labels"""
+        def _apply():
+            if 'drive_kp' in config:
+                self.kp_actual_label.config(text=f"{config['drive_kp']:.4f}")
+            if 'drive_ki' in config:
+                self.ki_actual_label.config(text=f"{config['drive_ki']:.4f}")
+            if 'drive_kd' in config:
+                self.kd_actual_label.config(text=f"{config['drive_kd']:.4f}")
+
+        if threading.current_thread() is threading.main_thread():
+            _apply()
+        else:
+            self.root.after(0, _apply)
     
     def on_control_change(self, value):
         """Handle control slider changes"""
@@ -441,6 +495,9 @@ class RobotControlGUI:
         self.shoulder_servo_label.config(text=f"{self.shoulder_servo_var.get():.0f}°")
         self.elbow_servo_label.config(text=f"{self.elbow_servo_var.get():.0f}°")
         self.gripper_servo_label.config(text=f"{self.gripper_servo_var.get():.0f}°")
+        self.x_label.config(text=f"{self.x_var.get():.0f}mm")
+        self.y_label.config(text=f"{self.y_var.get():.0f}mm")
+        self.theta_label.config(text=f"{self.theta_var.get():.0f}°")
         
         # Send control message
         self.send_control_message()
@@ -459,12 +516,15 @@ class RobotControlGUI:
         
         msg = {
             "type": "control",
-            "magnitude": self.speed_var.get() / 100.0,  # Normalize to -1 to 1
+            "magnitude": self.speed_var.get() / 100.0, # Normalize to -1 to 1
             "direction": self.direction_var.get() / 100.0,
             "base_servo_angle": self.base_servo_var.get(),
             "shoulder_servo_angle": self.shoulder_servo_var.get(),
             "elbow_servo_angle": self.elbow_servo_var.get(),
-            "gripper_servo_angle": self.gripper_servo_var.get()
+            "gripper_servo_angle": self.gripper_servo_var.get(),
+            "x_distance": self.x_var.get(),
+            "y_distance": self.y_var.get(),
+            "theta_angle": self.theta_var.get()
         }
         
         self.send_message(msg)
@@ -491,10 +551,16 @@ class RobotControlGUI:
         self.shoulder_servo_var.set(90)
         self.elbow_servo_var.set(90)
         self.gripper_servo_var.set(90)
-        
+
         # This will trigger on_control_change and send the message
         self.log("All servos centered to 90°")
-    
+
+        # TODO: EITHER center all servos OR retract arm
+        # """Retract arm"""
+        # self.x_var.set(0)
+        # self.y_var.set(0)
+        # self.theta_var.set(0)
+        
     def sweep_for_pet(self):
         """Send command to sweep for pet"""
         if not self.running or not self.serial_port:
@@ -541,10 +607,19 @@ class RobotControlGUI:
             self.log(f"Send error: {e}")
     
     def log(self, message):
-        """Add message to log"""
+        """Thread-safe log helper (works from any thread)"""
         timestamp = time.strftime("%H:%M:%S")
-        self.log_text.insert(tk.END, f"[{timestamp}] {message}\n")
-        self.log_text.see(tk.END)
+
+        def _append():
+            self.log_text.insert(tk.END, f"[{timestamp}] {message}\n")
+            self.log_text.see(tk.END)
+
+        # If we’re already on the main thread, update now;
+        # otherwise defer to the main loop.
+        if threading.current_thread() is threading.main_thread():
+            _append()
+        else:
+            self.root.after(0, _append)
 
 def main():
     root = tk.Tk()

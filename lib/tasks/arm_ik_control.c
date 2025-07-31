@@ -84,7 +84,7 @@ esp_err_t arm_set_position(float x_mm, float y_mm, float base_angle_deg) {
     
     // Check if position is reachable
     if (!arm_is_reachable(x_mm, y_mm)) {
-        ESP_LOGE(TAG, "Position (%.1f, %.1f) is unreachable", x_mm, y_mm);
+        ESP_LOGE(TAG, "Position (%.1f, %.1f) is unreachable. Link Length1 = %.1f, Link Length 2 = %.1f", x_mm, y_mm, arm_config->link1_length, arm_config->link2_length);
         return ESP_ERR_INVALID_ARG;
     }
     

@@ -22,6 +22,7 @@
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
 #include "sweep.h"
+#include "arm_ik_control.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 1
@@ -31,6 +32,12 @@ const char *TAG = "main_complete_robot";
 #define GAME_START_PRESSED	( 1 << 0 )
 #define WALL_IR_STATE_LOW	( 1 << 1 )
 #define WALL_IR_STATE_HIGH ( 1 << 2 )
+
+// Arm control hardware
+static mg90s_handle_t base_servo;
+static mg90s_handle_t shoulder_servo;
+static mg90s_handle_t elbow_servo;
+static mg90s_handle_t gripper_servo;
 
 // IR for line follow
 static ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
@@ -64,6 +71,65 @@ static ir_sensor_t right_detection_ir = {.name = "detection_right",
     .v_black_mv = 2500,
     .v_white_mv = 100};
 
+/* <---> Arm servo configs <---> */
+// Base on GPIO 14
+mg90s_config_t base_servo_config = {
+    .gpio_num = GPIO_NUM_14,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_4,
+    .timer = LEDC_TIMER_3};
+
+// Shoulder servo on GPIO 7
+mg90s_config_t shoulder_servo_config = {
+    .gpio_num = GPIO_NUM_7,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_5,
+    .timer = LEDC_TIMER_3
+};
+
+// Elbow servo on GPIO 8
+mg90s_config_t elbow_servo_config = {
+    .gpio_num = GPIO_NUM_8,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_6,
+    .timer = LEDC_TIMER_3};
+
+// Gripper servo on GPIO 32
+mg90s_config_t gripper_servo_config = {
+    .gpio_num = GPIO_NUM_32,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_0,
+    .timer = LEDC_TIMER_3};
+
+/* <---> Arm direct configs <---> */
+static arm_direct_config_t arm_config = {
+    .base_servo = &base_servo,
+    .shoulder_servo = &shoulder_servo,
+    .elbow_servo = &elbow_servo,
+    .gripper_servo = &gripper_servo};
+
+/* <---> Arm IK configs <---> */
+arm_ik_config_t arm_ik_config = {
+    .base_servo = &base_servo,
+    .shoulder_servo = &shoulder_servo,
+    .elbow_servo = &elbow_servo,
+    .gripper_servo = &gripper_servo,
+
+    .link1_length = 196.85f,
+    .link2_length = 146.06f,
+
+    .base_min = 0,
+    .base_max = 180,
+
+    .shoulder_min = 0,
+    .shoulder_max = 180,
+
+    .elbow_min = 0,
+    .elbow_max = 180,
+
+    .shoulder_offset = 90.0f,
+    .elbow_offset = 0.0f};
+
 const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin
 const gpio_num_t GAME_START_PIN = GPIO_NUM_37; // Game start button pin
 
@@ -72,12 +138,6 @@ static PID drive_pid;
 static float drive_magnitude = 0.0f;
 static float direction = 0.0f;
 static bool motor_enable = true;
-
-// Arm control hardware
-static mg90s_handle_t base_servo;
-static mg90s_handle_t shoulder_servo;
-static mg90s_handle_t elbow_servo;
-static mg90s_handle_t gripper_servo;
 
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
@@ -133,6 +193,8 @@ noreturn void control_params_task(void *pvParameters) {
             arm_direct_set_all(params->base_servo_angle, params->shoulder_servo_angle,
                               params->elbow_servo_angle, params->gripper_servo_angle);
 
+            // Update arm IK directly
+            arm_set_position(params->x_distance, params->y_distance, params->theta_angle);
 
             // Check for home request
             if (params->home_vertical_request) {
@@ -238,18 +300,27 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "drive_ki", drive_pid.Ki);
         cJSON_AddNumberToObject(telemetry, "drive_kd", drive_pid.Kd);
 
-        // Arm servo angles
+        // Arm servo angle data
         float base_angle = 0.0f;
         float shoulder_angle = 0.0f;
         float elbow_angle = 0.0f;
         float gripper_angle = 0.0f;
-        
         arm_direct_get_angles(&base_angle, &shoulder_angle, &elbow_angle, &gripper_angle);
         
         cJSON_AddNumberToObject(telemetry, "base_servo_angle", base_angle);
         cJSON_AddNumberToObject(telemetry, "shoulder_servo_angle", shoulder_angle);
         cJSON_AddNumberToObject(telemetry, "elbow_servo_angle", elbow_angle);
         cJSON_AddNumberToObject(telemetry, "gripper_servo_angle", gripper_angle);
+        
+        // Arm IK data
+        float x_pos = 0.0f;
+        float y_pos = 0.0f;
+        float theta_angle = 0.0f;
+        arm_get_position(&x_pos, &y_pos, &theta_angle);
+
+        cJSON_AddNumberToObject(telemetry, "x_position", x_pos);
+        cJSON_AddNumberToObject(telemetry, "y_position", y_pos);
+        cJSON_AddNumberToObject(telemetry, "theta_angle", theta_angle);
 
         cJSON_AddItemToObject(root, "telemetry", telemetry);
 
@@ -372,10 +443,9 @@ void app_main(void) {
         .Ki = 0.0f,
         .Kd = 0.0001f,
         .out_min = -0.6f, // Limit turn rate
-        .out_max = 0.6f   // Limit turn rate
+        .out_max = 0.6f // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
-
 
     drive_sys_params_t drive_sys_params = {
         .pid_controller = &drive_pid,
@@ -388,71 +458,47 @@ void app_main(void) {
         .right_detection_ir = right_detection_ir,
         .left_detection_ir = left_detection_ir};
 
-    // Initialize arm servos
+    /* <---------> Initialize arm servos <---------> */
 
     ESP_LOGI(TAG, "Initializing MG90S servos...");
-
-    mg90s_config_t base_servo_config = {
-        .gpio_num = GPIO_NUM_35,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_4,
-        .timer = LEDC_TIMER_3
-    };
+    
+    // Initialize base
     esp_err_t base_ret = mg90s_init(&base_servo_config, &base_servo);
     if (base_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize base servo: %s", esp_err_to_name(base_ret));
     }
 
-    // Shoulder servo on GPIO 33
-    mg90s_config_t shoulder_servo_config = {
-        .gpio_num = GPIO_NUM_7,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_5,
-        .timer = LEDC_TIMER_3
-    };
+    // Initialize shoulder
     esp_err_t shoulder_ret = mg90s_init(&shoulder_servo_config, &shoulder_servo);
     if (shoulder_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize shoulder servo: %s", esp_err_to_name(shoulder_ret));
     }
 
-    // Elbow servo on GPIO 25
-    mg90s_config_t elbow_servo_config = {
-        .gpio_num = GPIO_NUM_8,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_6,
-        .timer = LEDC_TIMER_3
-    };
+    // Initialize elbow
     esp_err_t elbow_ret = mg90s_init(&elbow_servo_config, &elbow_servo);
     if (elbow_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize elbow servo: %s", esp_err_to_name(elbow_ret));
     }
-
-    // Gripper servo on GPIO 7: TODO: fix this!
-    mg90s_config_t gripper_servo_config = {
-        .gpio_num = GPIO_NUM_0,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_0,  // Using channel 0 from LOW_SPEED_MODE
-        .timer = LEDC_TIMER_3
-    };
+    
+    // Initialize gripper
     esp_err_t gripper_ret = mg90s_init(&gripper_servo_config, &gripper_servo);
     if (gripper_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize gripper servo: %s", esp_err_to_name(gripper_ret));
     }
 
-    // Initialize arm direct control
-    static arm_direct_config_t arm_config = {
-        .base_servo = &base_servo,
-        .shoulder_servo = &shoulder_servo,
-        .elbow_servo = &elbow_servo,
-        .gripper_servo = &gripper_servo
-    };
-    
+    /* <---------> Initialize arm <---------> */
+
     esp_err_t arm_ret = arm_direct_init(&arm_config);
     if (arm_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize arm direct control: %s", esp_err_to_name(arm_ret));
     }
     
-    ESP_LOGI(TAG, "Arm IK control initialized");
+    /* <---------> Initialize IK control <---------> */
+
+    esp_err_t arm_ik_ret = arm_ik_init(&arm_ik_config);
+    if (arm_ik_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize arm ik control: %s", esp_err_to_name(arm_ik_ret));
+    }
 
 #if !USE_MANUAL_DRIVE
     esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
@@ -469,8 +515,6 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Starting control loop");
 }
-
-
 
 #if !USE_MANUAL_DRIVE
 

@@ -30,10 +30,13 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .drive_kp = 0.0005f,
     .drive_ki = 0.0000f,
     .drive_kd = 0.0f,
-    .base_servo_angle = 90.0f,     // Center position
+    .base_servo_angle = 90.0f, // Center position
     .shoulder_servo_angle = 90.0f, // Center position
-    .elbow_servo_angle = 90.0f,    // Center position
-    .gripper_servo_angle = 90.0f,  // Center position
+    .elbow_servo_angle = 90.0f, // Center position
+    .gripper_servo_angle = 90.0f, // Center position
+    .x_distance = 0.0f,
+    .y_distance = 0.0f,
+    .theta_angle = 0.0f,
     .v_black_mv_sensor1 = 2500,
     .v_white_mv_sensor1 = 100,
     .v_black_mv_sensor2 = 2500,
@@ -110,6 +113,21 @@ static void process_json_message(const char *json_str) {
             if ((item = cJSON_GetObjectItem(root, "gripper_servo_angle")) != NULL &&
                 cJSON_IsNumber(item)) {
                 control_params.gripper_servo_angle = (float)item->valuedouble;
+            }
+
+            if ((item = cJSON_GetObjectItem(root, "x_distance")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.x_distance = (float)item->valuedouble;
+            }
+
+            if ((item = cJSON_GetObjectItem(root, "y_distance")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.y_distance = (float)item->valuedouble;
+            }
+
+            if ((item = cJSON_GetObjectItem(root, "theta_angle")) != NULL &&
+                cJSON_IsNumber(item)) {
+                control_params.theta_angle = (float)item->valuedouble;
             }
 
             // Update sensor calibration values
