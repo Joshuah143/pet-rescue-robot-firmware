@@ -25,7 +25,7 @@
 #include "arm_ik_control.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_complete_robot";
 
@@ -64,8 +64,8 @@ static ir_sensor_t left_detection_ir = {.name = "detection_left",
     .v_black_mv = 2500,
     .v_white_mv = 100};
 static ir_sensor_t right_detection_ir = {.name = "detection_right",
-    .adc_unit = ADC_UNIT_1,
-    .analog_ch = ADC_CHANNEL_0,
+    .adc_unit = ADC_UNIT_2,
+    .analog_ch = ADC_CHANNEL_3,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
@@ -350,7 +350,7 @@ noreturn void telemetry_task(void *pvParameters) {
 
         cJSON_Delete(root);
 
-        vTaskDelay(pdMS_TO_TICKS(500)); // Send telemetry at 2Hz
+        vTaskDelay(pdMS_TO_TICKS(100)); // Send telemetry at 2Hz
     }
 }
 
@@ -513,7 +513,7 @@ void app_main(void) {
 #endif
 
     // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
     ESP_LOGI(TAG, "Starting control loop");
@@ -535,32 +535,23 @@ noreturn void auto_control_task(void *pvParameters) {
 
         set_drive_speed(0.5f); // drive to door
 
-        // wait for wall IR to go high, then wait for it to go low
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_HIGH,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
-
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_LOW,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
-
-        // stop after wall is cleared
-        set_drive_speed(0.0f);
-
-        sweep_for_pet(
-            &left_detection_ir,
-            &right_detection_ir,
-            -50,
-            -70,
-            100,
-            3
-            );
-
-        // TODO: LIFT PET AND CONTINUE TO WINDOW
+        // // wait for wall IR to go high, then wait for it to go low
+        // xEventGroupWaitBits(master_event_group,
+        //     WALL_IR_STATE_HIGH,
+        //     pdTRUE,
+        //     pdFALSE,
+        //     portMAX_DELAY);
+        //
+        // xEventGroupWaitBits(master_event_group,
+        //     WALL_IR_STATE_LOW,
+        //     pdTRUE,
+        //     pdFALSE,
+        //     portMAX_DELAY);
+        //
+        // // stop after wall is cleared
+        // set_drive_speed(0.0f);
+        //
+        // // TODO: LIFT PET AND CONTINUE TO WINDOW
     }
 }
 

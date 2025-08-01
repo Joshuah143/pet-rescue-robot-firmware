@@ -29,15 +29,15 @@ esp_err_t arm_direct_init(arm_direct_config_t *config) {
     arm_config = config;
     
     // Set all servos to center position (90 degrees)
-    esp_err_t ret = arm_direct_set_all(90.0f, 90.0f, 90.0f, 90.0f);
+    const esp_err_t ret = arm_direct_set_all(90.0f, 90.0f, 90.0f, 90.0f);
     
     ESP_LOGI(TAG, "Arm direct control initialized");
     
     return ret;
 }
 
-esp_err_t arm_direct_set_all(float base_angle, float shoulder_angle, 
-                             float elbow_angle, float gripper_angle) {
+esp_err_t arm_direct_set_all(const float base_angle, const float shoulder_angle,
+                             const float elbow_angle, const float gripper_angle) {
     if (!arm_config) {
         ESP_LOGE(TAG, "Arm not initialized");
         return ESP_ERR_INVALID_STATE;
@@ -51,10 +51,10 @@ esp_err_t arm_direct_set_all(float base_angle, float shoulder_angle,
     ret |= arm_direct_set_elbow(elbow_angle);
     ret |= arm_direct_set_gripper(gripper_angle);
     
-    if (ret == ESP_OK) {
-        ESP_LOGI(TAG, "Set angles - B:%.1f° S:%.1f° E:%.1f° G:%.1f°",
-                 base_angle, shoulder_angle, elbow_angle, gripper_angle);
-    }
+    // if (ret == ESP_OK) {
+    //     ESP_LOGI(TAG, "Set angles - B:%.1f° S:%.1f° E:%.1f° G:%.1f°",
+    //              base_angle, shoulder_angle, elbow_angle, gripper_angle);
+    // }
     
     return ret;
 }
@@ -71,6 +71,8 @@ esp_err_t arm_direct_set_base(float angle) {
     if (ret == ESP_OK) {
         current_base = angle;
     }
+
+
     
     return ret;
 }
