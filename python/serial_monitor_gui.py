@@ -136,34 +136,34 @@ class RobotControlGUI:
         self.gripper_servo_label.grid(row=6, column=2)
 
         # Arm IK control
-        ttk.Label(control_frame, text="--- Arm IK Control ---", font=("Arial", 10, "bold")).grid(row=20, column=0, columnspan=3, pady=(10, 5))
+        ttk.Label(control_frame, text="--- Arm IK Control ---", font=("Arial", 10, "bold")).grid(row=24, column=0, columnspan=3, pady=(10, 5))
 
         # X
-        ttk.Label(control_frame, text="X:").grid(row=21, column=0, sticky="w")
+        ttk.Label(control_frame, text="X:").grid(row=25, column=0, sticky="w")
         self.x_var = tk.DoubleVar(value=0) # 0 default (retracted)
         self.x_scale = ttk.Scale(control_frame, from_=0, to=200., variable=self.x_var,
                                         command=self.on_control_change, orient="horizontal", length=200)
-        self.x_scale.grid(row=21, column=1, padx=5)
+        self.x_scale.grid(row=25, column=1, padx=5)
         self.x_label = ttk.Label(control_frame, text="0mm")
-        self.x_label.grid(row=21, column=2)
+        self.x_label.grid(row=25, column=2)
 
         # Y
-        ttk.Label(control_frame, text="Y:").grid(row=22, column=0, sticky="w")
+        ttk.Label(control_frame, text="Y:").grid(row=26, column=0, sticky="w")
         self.y_var = tk.DoubleVar(value=0) # 0 default (retracted)
         self.y_scale = ttk.Scale(control_frame, from_=0, to=200, variable=self.y_var,
                                         command=self.on_control_change, orient="horizontal", length=200)
-        self.y_scale.grid(row=22, column=1, padx=5)
+        self.y_scale.grid(row=26, column=1, padx=5)
         self.y_label = ttk.Label(control_frame, text="0mm")
-        self.y_label.grid(row=22, column=2)
+        self.y_label.grid(row=26, column=2)
 
         # Theta
-        ttk.Label(control_frame, text="Theta:").grid(row=23, column=0, sticky="w")
+        ttk.Label(control_frame, text="Theta:").grid(row=27, column=0, sticky="w")
         self.theta_var = tk.DoubleVar(value=0) # 0 default (retracted)
         self.theta_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.theta_var,
                                         command=self.on_control_change, orient="horizontal", length=200)
-        self.theta_scale.grid(row=23, column=1, padx=5)
+        self.theta_scale.grid(row=27, column=1, padx=5)
         self.theta_label = ttk.Label(control_frame, text="0°")
-        self.theta_label.grid(row=23, column=2)
+        self.theta_label.grid(row=27, column=2)
         
         # Center all servos button
         self.center_btn = ttk.Button(control_frame, text="Center All Servos", command=self.center_servos)
@@ -239,20 +239,50 @@ class RobotControlGUI:
         self.sweep_speed_label = ttk.Label(control_frame, text="2.0°/step")
         self.sweep_speed_label.grid(row=16, column=2)
         
+        # Line Following Parameters section
+        ttk.Label(control_frame, text="--- Line Following ---", font=("Arial", 10, "bold")).grid(row=17, column=0, columnspan=3, pady=(10, 5))
+        
+        # Return speed
+        ttk.Label(control_frame, text="Return Speed:").grid(row=18, column=0, sticky="w")
+        self.return_speed_var = tk.DoubleVar(value=0.6)
+        self.return_speed_scale = ttk.Scale(control_frame, from_=0.0, to=1.0, variable=self.return_speed_var,
+                                    command=self.on_line_follow_change, orient="horizontal", length=200)
+        self.return_speed_scale.grid(row=18, column=1, padx=5)
+        self.return_speed_label = ttk.Label(control_frame, text="0.6")
+        self.return_speed_label.grid(row=18, column=2)
+        
+        # Off-line magnitude
+        ttk.Label(control_frame, text="Off-Line Magnitude:").grid(row=19, column=0, sticky="w")
+        self.off_line_magnitude_var = tk.DoubleVar(value=0.4)
+        self.off_line_magnitude_scale = ttk.Scale(control_frame, from_=0.0, to=1.0, variable=self.off_line_magnitude_var,
+                                    command=self.on_line_follow_change, orient="horizontal", length=200)
+        self.off_line_magnitude_scale.grid(row=19, column=1, padx=5)
+        self.off_line_magnitude_label = ttk.Label(control_frame, text="0.4")
+        self.off_line_magnitude_label.grid(row=19, column=2)
+        
+        # Shooter control section
+        ttk.Label(control_frame, text="--- Shooter Control ---", font=("Arial", 10, "bold")).grid(row=28, column=0, columnspan=3, pady=(10, 5))
+        
+        # Shooter on/off toggle
+        self.shooter_var = tk.BooleanVar(value=False)
+        self.shooter_check = ttk.Checkbutton(control_frame, text="Shooter ON", variable=self.shooter_var,
+                                           command=self.on_shooter_change)
+        self.shooter_check.grid(row=29, column=0, columnspan=3, pady=5)
+        
         # Control buttons section
-        ttk.Label(control_frame, text="--- Control Buttons ---", font=("Arial", 10, "bold")).grid(row=17, column=0, columnspan=3, pady=(10, 5))
+        ttk.Label(control_frame, text="--- Control Buttons ---", font=("Arial", 10, "bold")).grid(row=30, column=0, columnspan=3, pady=(10, 5))
         
         # Game Start button
         self.game_start_btn = tk.Button(control_frame, text="GAME START", command=self.game_start,
                                       bg="green", fg="white", font=("Arial", 14, "bold"),
                                       width=18, height=2)
-        self.game_start_btn.grid(row=18, column=0, columnspan=3, pady=5)
+        self.game_start_btn.grid(row=31, column=0, columnspan=3, pady=5)
         
         # Big STOP button
         self.stop_btn = tk.Button(control_frame, text="EMERGENCY STOP", command=self.emergency_stop,
                                  bg="red", fg="white", font=("Arial", 14, "bold"),
                                  width=18, height=2)
-        self.stop_btn.grid(row=19, column=0, columnspan=3, pady=5)
+        self.stop_btn.grid(row=32, column=0, columnspan=3, pady=5)
         
         # Right side container for PID and telemetry
         right_container = ttk.Frame(main_paned)
@@ -539,6 +569,16 @@ class RobotControlGUI:
         self.extended_elbow_angle_label.config(text=f"{self.extended_elbow_angle_var.get():.1f}°")
         self.sweep_speed_label.config(text=f"{self.sweep_speed_var.get():.1f}°/step")
     
+    def on_line_follow_change(self, value):
+        """Handle line following parameter changes"""
+        self.return_speed_label.config(text=f"{self.return_speed_var.get():.2f}")
+        self.off_line_magnitude_label.config(text=f"{self.off_line_magnitude_var.get():.2f}")
+        self.send_control_message()
+    
+    def on_shooter_change(self):
+        """Handle shooter on/off toggle"""
+        self.send_control_message()
+    
     def send_control_message(self):
         """Send control parameters to ESP32"""
         if not self.running or not self.serial_port:
@@ -554,7 +594,10 @@ class RobotControlGUI:
             "gripper_servo_angle": self.gripper_servo_var.get(),
             "x_distance": self.x_var.get(),
             "y_distance": self.y_var.get(),
-            "theta_angle": self.theta_var.get()
+            "theta_angle": self.theta_var.get(),
+            "return_speed": self.return_speed_var.get(),
+            "off_line_magnitude": self.off_line_magnitude_var.get(),
+            "shooter_on": self.shooter_var.get()
         }
         
         self.send_message(msg)

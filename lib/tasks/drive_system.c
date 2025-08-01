@@ -11,7 +11,6 @@
 
 const float SETPOINT = 0.0f;
 const float MID = 2500; // some value above ground noise for both sensors
-const float RETURN_SPEED = 0.6f; // Speed to return to line if lost
 
 static const char *TAG = "drive_system";
 
@@ -66,11 +65,11 @@ noreturn static void line_following_task(void *pvParameters) {
         // 0) both sensors see floor
         if (ir1_mv <= MID && ir2_mv <= MID) {
             if (state == LEFT_LINE_STATE) { // last saw tape left
-                magnitude = 0.4f;
-                direction = -RETURN_SPEED; // spin right
+                magnitude = *drive_params.off_line_magnitude;
+                direction = -*drive_params.return_speed; // spin right
             } else { // last saw tape right
-                magnitude = 0.4f;
-                direction = RETURN_SPEED; // spin left
+                magnitude = *drive_params.off_line_magnitude;
+                direction = *drive_params.return_speed; // spin left
             }
         } else { // at least one sees the line
             if (line_position >= 0) {
@@ -93,7 +92,8 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
 {
     ESP_LOGE(TAG, "DRIVE SYSTEM INIT CALLED - This confirms drive_system.c is compiled and linked!");
 
-    if (!drive_sys_params->pid_controller || !drive_sys_params->motors || !drive_sys_params->magnitude || !drive_sys_params->motor_enable){
+    if (!drive_sys_params->pid_controller || !drive_sys_params->motors || !drive_sys_params->magnitude || 
+        !drive_sys_params->motor_enable || !drive_sys_params->return_speed || !drive_sys_params->off_line_magnitude){
         ESP_LOGE(TAG, "Invalid parameters provided to drive_system_init");
         return ESP_ERR_INVALID_ARG;
     }
@@ -109,6 +109,8 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
     drive_params.left_detection_ir = drive_sys_params->left_detection_ir;
     drive_params.right_detection_ir = drive_sys_params->right_detection_ir;
     drive_params.speed_mutex = xSemaphoreCreateMutex();
+    drive_params.return_speed = drive_sys_params->return_speed;
+    drive_params.off_line_magnitude = drive_sys_params->off_line_magnitude;
 
     ESP_LOGI(TAG, "Drive system initialized - Sample period: %lu ms", drive_sys_params->sample_period_ms);
 
