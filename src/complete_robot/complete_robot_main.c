@@ -18,14 +18,15 @@
 #include "irs.h"
 #include "mg90s_servos.h"
 #include "pid.h"
-#include "pot.h"
+// #include "pot.h"
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
 #include "sweep.h"
 #include "arm_ik_control.h"
+#include "wall_detection.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_complete_robot";
 
@@ -64,8 +65,17 @@ static ir_sensor_t left_detection_ir = {.name = "detection_left",
     .v_black_mv = 2500,
     .v_white_mv = 100};
 static ir_sensor_t right_detection_ir = {.name = "detection_right",
+    .adc_unit = ADC_UNIT_2,
+    .analog_ch = ADC_CHANNEL_3,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
+
+// Wall detection IR sensor
+static ir_sensor_t wall_ir_sensor = {.name = "wall_detection",
     .adc_unit = ADC_UNIT_1,
-    .analog_ch = ADC_CHANNEL_0,
+    .analog_ch = ADC_CHANNEL_2,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
@@ -130,7 +140,7 @@ arm_ik_config_t arm_ik_config = {
     .shoulder_offset = 90.0f,
     .elbow_offset = 0.0f};
 
-const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin
+// const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin - Now using ADC
 const gpio_num_t GAME_START_PIN = GPIO_NUM_37; // Game start button pin
 
 // Static control parameters
@@ -151,17 +161,7 @@ void IRAM_ATTR game_start_isr_handler(void *arg) {
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
-void IRAM_ATTR wall_ir_isr_handler(void *arg) {
-    BaseType_t xHigherPriorityTaskWoken = pdTRUE; // we want to wake up the task immediately
-    if (gpio_get_level(WALL_DETECT_PIN) == 0) {
-        xEventGroupClearBitsFromISR(master_event_group, WALL_IR_STATE_HIGH);
-        xEventGroupSetBitsFromISR(master_event_group, WALL_IR_STATE_LOW, &xHigherPriorityTaskWoken);
-    } else {
-        xEventGroupClearBitsFromISR(master_event_group, WALL_IR_STATE_LOW);
-        xEventGroupSetBitsFromISR(master_event_group, WALL_IR_STATE_HIGH, &xHigherPriorityTaskWoken);
-    }
-    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-}
+// Wall IR ISR handler removed - now using ADC task
 
 // Task to update control parameters from Serial
 noreturn void control_params_task(void *pvParameters) {
@@ -194,7 +194,7 @@ noreturn void control_params_task(void *pvParameters) {
                               params->elbow_servo_angle, params->gripper_servo_angle);
 
             // Update arm IK directly
-            arm_set_position(params->x_distance, params->y_distance, params->theta_angle);
+            // arm_set_position(params->x_distance, params->y_distance, params->theta_angle);
 
             // Check for home request
             if (params->home_vertical_request) {
@@ -209,9 +209,12 @@ noreturn void control_params_task(void *pvParameters) {
                 esp_err_t sweep_ret = sweep_for_pet(
                     &left_detection_ir,
                     &right_detection_ir,
-                    params->sweep_start_angle,
-                    params->sweep_end_angle,
-                    90.0f,  // Fixed extension for sweep
+                    params->start_base_angle,
+                    params->end_base_angle,
+                    params->init_shoulder_angle,
+                    params->init_elbow_angle,
+                    params->extended_shoulder_angle,
+                    params->extended_elbow_angle,
                     params->sweep_speed
                 );
                 
@@ -279,7 +282,9 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
-        cJSON_AddBoolToObject(telemetry, "wall_detected", gpio_get_level(WALL_DETECT_PIN) == 0); // Wall detection IR state
+        cJSON_AddNumberToObject(telemetry, "wall_ir_mv", wall_ir_sensor.curr_v_mv);
+        EventBits_t event_bits = xEventGroupGetBits(master_event_group);
+        cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
 
         // Add drive loop counter to see if task is running
 #if !USE_MANUAL_DRIVE
@@ -347,7 +352,7 @@ noreturn void telemetry_task(void *pvParameters) {
 
         cJSON_Delete(root);
 
-        vTaskDelay(pdMS_TO_TICKS(500)); // Send telemetry at 2Hz
+        vTaskDelay(pdMS_TO_TICKS(100)); // Send telemetry at 2Hz
     }
 }
 
@@ -355,16 +360,7 @@ noreturn void telemetry_task(void *pvParameters) {
 void app_main(void) {
     master_event_group = xEventGroupCreate();
 
-    // Initialize GPIO for wall detection IR and game start button
-    gpio_config_t wall_ir_config = {
-        .pin_bit_mask = (1ULL << WALL_DETECT_PIN),
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_ANYEDGE // Trigger on both edges
-    };
-    gpio_config(&wall_ir_config);
-
+    // Initialize GPIO for game start button
     gpio_config_t game_start_config = {
         .pin_bit_mask = (1ULL << GAME_START_PIN),
         .mode = GPIO_MODE_INPUT,
@@ -374,9 +370,8 @@ void app_main(void) {
     };
     gpio_config(&game_start_config);
 
-    // Install ISR handlers for wall detection and game start button
+    // Install ISR handler for game start button
     gpio_install_isr_service(ESP_INTR_FLAG_DEFAULT);
-    gpio_isr_handler_add(WALL_DETECT_PIN, wall_ir_isr_handler, NULL);
     gpio_isr_handler_add(GAME_START_PIN, game_start_isr_handler, NULL);
 
     // Reduce logging from noisy components
@@ -395,6 +390,11 @@ void app_main(void) {
     ir_sensor_init(&right_line_follow_ir);
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
+    ir_sensor_init(&wall_ir_sensor);
+    
+    // Start wall detection task
+    wall_detection_task_start(&wall_ir_sensor, master_event_group);
+    ESP_LOGI(TAG, "Wall detection task started");
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
     esp_err_t serial_ret = serial_protocol_init();
@@ -405,8 +405,8 @@ void app_main(void) {
     init_blinky_task(BLINKY_PIN);
 
     dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_22,
-        .motor_a_rev_pwm_pin = GPIO_NUM_19,
-        .motor_b_fwd_pwm_pin = GPIO_NUM_5,
+        .motor_a_rev_pwm_pin = GPIO_NUM_5,
+        .motor_b_fwd_pwm_pin = GPIO_NUM_19,
         .motor_b_rev_pwm_pin = GPIO_NUM_4,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
         .motor_a_rev_pwm_channel = LEDC_CHANNEL_1,
@@ -510,7 +510,7 @@ void app_main(void) {
 #endif
 
     // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
     ESP_LOGI(TAG, "Starting control loop");
@@ -532,32 +532,23 @@ noreturn void auto_control_task(void *pvParameters) {
 
         set_drive_speed(0.5f); // drive to door
 
-        // wait for wall IR to go high, then wait for it to go low
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_HIGH,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
-
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_LOW,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
-
-        // stop after wall is cleared
-        set_drive_speed(0.0f);
-
-        sweep_for_pet(
-            &left_detection_ir,
-            &right_detection_ir,
-            -50,
-            -70,
-            100,
-            3
-            );
-
-        // TODO: LIFT PET AND CONTINUE TO WINDOW
+        // // wait for wall IR to go high, then wait for it to go low
+        // xEventGroupWaitBits(master_event_group,
+        //     WALL_IR_STATE_HIGH,
+        //     pdTRUE,
+        //     pdFALSE,
+        //     portMAX_DELAY);
+        //
+        // xEventGroupWaitBits(master_event_group,
+        //     WALL_IR_STATE_LOW,
+        //     pdTRUE,
+        //     pdFALSE,
+        //     portMAX_DELAY);
+        //
+        // // stop after wall is cleared
+        // set_drive_speed(0.0f);
+        //
+        // // TODO: LIFT PET AND CONTINUE TO WINDOW
     }
 }
 

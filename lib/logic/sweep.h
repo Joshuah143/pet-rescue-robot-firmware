@@ -27,7 +27,12 @@
  *         Other ESP_ERR_* codes on hardware errors
  */
 esp_err_t sweep_for_pet(ir_sensor_t *ir1, ir_sensor_t *ir2, 
-                        float start_angle, float end_angle, 
-                        float arm_extension, float sweep_speed);
+                        float start_base_angle,
+                        float end_base_angle, 
+                        float init_shoulder_angle, 
+                        float init_elbow_angle,
+                        float extended_shoulder_angle,
+                        float extended_elbow_angle,
+                        float sweep_step_size);
 
 #endif //SWEEP_H

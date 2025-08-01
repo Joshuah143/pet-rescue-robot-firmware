@@ -14,6 +14,10 @@ typedef struct {
     mg90s_handle_t *shoulder_servo;
     mg90s_handle_t *elbow_servo;
     mg90s_handle_t *gripper_servo;
+    float last_base_set_angle;     // Last set base angle
+    float last_shoulder_set_angle; // Last set shoulder angle
+    float last_elbow_set_angle;    // Last set elbow angle
+    float last_gripper_set_angle;  // Last set gripper angle
 } arm_direct_config_t;
 
 /**

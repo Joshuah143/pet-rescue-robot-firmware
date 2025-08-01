@@ -26,15 +26,20 @@ typedef struct {
     float elbow_servo_angle;    // Elbow servo angle 0-180
     float gripper_servo_angle;  // Gripper servo angle 0-180
     float x_distance;
+    float y_distance;
+    float theta_angle;
     uint16_t v_black_mv_sensor1;
     uint16_t v_white_mv_sensor1;
     uint16_t v_black_mv_sensor2;
     uint16_t v_white_mv_sensor2;
     bool home_vertical_request;
     bool sweep_request;
-    float sweep_start_angle;
-    float sweep_end_angle;
-    float sweep_arm_extension;
+    float start_base_angle;
+    float end_base_angle;
+    float init_shoulder_angle;
+    float init_elbow_angle;
+    float extended_shoulder_angle;
+    float extended_elbow_angle;
     float sweep_speed;
     bool game_start_request;
 } serial_control_params_t;
