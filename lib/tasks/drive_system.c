@@ -66,10 +66,10 @@ noreturn static void line_following_task(void *pvParameters) {
         // 0) both sensors see floor
         if (ir1_mv <= MID && ir2_mv <= MID) {
             if (state == LEFT_LINE_STATE) { // last saw tape left
-                magnitude = 0.5f;
+                magnitude = 0.4f;
                 direction = -RETURN_SPEED; // spin right
             } else { // last saw tape right
-                magnitude = 0.5f;
+                magnitude = 0.4f;
                 direction = RETURN_SPEED; // spin left
             }
         } else { // at least one sees the line

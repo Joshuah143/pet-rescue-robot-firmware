@@ -1,0 +1,11 @@
+#ifndef WALL_DETECTION_H
+#define WALL_DETECTION_H
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
+#include "irs.h"
+
+void wall_detection_task_start(ir_sensor_t *wall_ir_sensor, EventGroupHandle_t event_group);
+void wall_detection_task_stop(void);
+
+#endif /* WALL_DETECTION_H */
