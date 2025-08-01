@@ -136,34 +136,34 @@ class RobotControlGUI:
         self.gripper_servo_label.grid(row=6, column=2)
 
         # Arm IK control
-        ttk.Label(control_frame, text="--- Arm IK Control ---", font=("Arial", 10, "bold")).grid(row=17, column=0, columnspan=3, pady=(10, 5))
+        ttk.Label(control_frame, text="--- Arm IK Control ---", font=("Arial", 10, "bold")).grid(row=20, column=0, columnspan=3, pady=(10, 5))
 
         # X
-        ttk.Label(control_frame, text="X:").grid(row=18, column=0, sticky="w")
+        ttk.Label(control_frame, text="X:").grid(row=21, column=0, sticky="w")
         self.x_var = tk.DoubleVar(value=0) # 0 default (retracted)
-        self.x_scale = ttk.Scale(control_frame, from_=0, to=200, variable=self.x_var,
+        self.x_scale = ttk.Scale(control_frame, from_=0, to=200., variable=self.x_var,
                                         command=self.on_control_change, orient="horizontal", length=200)
-        self.x_scale.grid(row=18, column=1, padx=5)
+        self.x_scale.grid(row=21, column=1, padx=5)
         self.x_label = ttk.Label(control_frame, text="0mm")
-        self.x_label.grid(row=18, column=2)
+        self.x_label.grid(row=21, column=2)
 
         # Y
-        ttk.Label(control_frame, text="Y:").grid(row=19, column=0, sticky="w")
+        ttk.Label(control_frame, text="Y:").grid(row=22, column=0, sticky="w")
         self.y_var = tk.DoubleVar(value=0) # 0 default (retracted)
         self.y_scale = ttk.Scale(control_frame, from_=0, to=200, variable=self.y_var,
                                         command=self.on_control_change, orient="horizontal", length=200)
-        self.y_scale.grid(row=19, column=1, padx=5)
+        self.y_scale.grid(row=22, column=1, padx=5)
         self.y_label = ttk.Label(control_frame, text="0mm")
-        self.y_label.grid(row=19, column=2)
+        self.y_label.grid(row=22, column=2)
 
         # Theta
-        ttk.Label(control_frame, text="Theta:").grid(row=20, column=0, sticky="w")
+        ttk.Label(control_frame, text="Theta:").grid(row=23, column=0, sticky="w")
         self.theta_var = tk.DoubleVar(value=0) # 0 default (retracted)
         self.theta_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.theta_var,
                                         command=self.on_control_change, orient="horizontal", length=200)
-        self.theta_scale.grid(row=20, column=1, padx=5)
+        self.theta_scale.grid(row=23, column=1, padx=5)
         self.theta_label = ttk.Label(control_frame, text="0°")
-        self.theta_label.grid(row=20, column=2)
+        self.theta_label.grid(row=23, column=2)
         
         # Center all servos button
         self.center_btn = ttk.Button(control_frame, text="Center All Servos", command=self.center_servos)
@@ -177,55 +177,82 @@ class RobotControlGUI:
         ttk.Label(control_frame, text="--- Sweep Parameters ---", font=("Arial", 10, "bold")).grid(row=9, column=0, columnspan=3, pady=(10, 5))
         
         # Sweep start angle
-        ttk.Label(control_frame, text="Start Angle:").grid(row=10, column=0, sticky="w")
-        self.sweep_start_angle_var = tk.DoubleVar(value=-60.0)
-        self.sweep_start_angle_scale = ttk.Scale(control_frame, from_=-130, to=130, variable=self.sweep_start_angle_var,
+        ttk.Label(control_frame, text="Start Base Angle:").grid(row=10, column=0, sticky="w")
+        self.start_base_angle_var = tk.DoubleVar(value=0.0)
+        self.start_base_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.start_base_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
-        self.sweep_start_angle_scale.grid(row=10, column=1, padx=5)
-        self.sweep_start_angle_label = ttk.Label(control_frame, text="-60°")
-        self.sweep_start_angle_label.grid(row=10, column=2)
+        self.start_base_angle_scale.grid(row=10, column=1, padx=5)
+        self.start_base_angle_label = ttk.Label(control_frame, text="-60°")
+        self.start_base_angle_label.grid(row=10, column=2)
         
         # Sweep end angle
-        ttk.Label(control_frame, text="End Angle:").grid(row=11, column=0, sticky="w")
-        self.sweep_end_angle_var = tk.DoubleVar(value=60.0)
-        self.sweep_end_angle_scale = ttk.Scale(control_frame, from_=-130, to=130, variable=self.sweep_end_angle_var,
+        ttk.Label(control_frame, text="End Base Angle:").grid(row=11, column=0, sticky="w")
+        self.end_base_angle_var = tk.DoubleVar(value=0.0)
+        self.end_base_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.end_base_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
-        self.sweep_end_angle_scale.grid(row=11, column=1, padx=5)
-        self.sweep_end_angle_label = ttk.Label(control_frame, text="60°")
-        self.sweep_end_angle_label.grid(row=11, column=2)
+        self.end_base_angle_scale.grid(row=11, column=1, padx=5)
+        self.end_base_angle_label = ttk.Label(control_frame, text="60°")
+        self.end_base_angle_label.grid(row=11, column=2)
         
-        # Sweep arm extension
-        ttk.Label(control_frame, text="Arm Extension:").grid(row=12, column=0, sticky="w")
-        self.sweep_arm_extension_var = tk.DoubleVar(value=90.0)
-        self.sweep_arm_extension_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.sweep_arm_extension_var,
+        # Sweep shoulder init angle
+        ttk.Label(control_frame, text="Initial Shoulder Angle:").grid(row=12, column=0, sticky="w")
+        self.init_shoulder_angle_var = tk.DoubleVar(value=90.0)
+        self.init_shoulder_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.init_shoulder_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
-        self.sweep_arm_extension_scale.grid(row=12, column=1, padx=5)
-        self.sweep_arm_extension_label = ttk.Label(control_frame, text="90°")
-        self.sweep_arm_extension_label.grid(row=12, column=2)
+        self.init_shoulder_angle_scale.grid(row=12, column=1, padx=5)
+        self.init_shoulder_angle_label = ttk.Label(control_frame, text="90°")
+        self.init_shoulder_angle_label.grid(row=12, column=2)
+
+        # Sweep elbow init angle
+        ttk.Label(control_frame, text="Initial Elbow Angle:").grid(row=13, column=0, sticky="w")
+        self.init_elbow_angle_var = tk.DoubleVar(value=90.0)
+        self.init_elbow_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.init_elbow_angle_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.init_elbow_angle_scale.grid(row=13, column=1, padx=5)
+        self.init_elbow_angle_label = ttk.Label(control_frame, text="90°")
+        self.init_elbow_angle_label.grid(row=13, column=2)
+
+        # Sweep shoulder extended angle
+        ttk.Label(control_frame, text="Extended Shoulder Angle:").grid(row=14, column=0, sticky="w")
+        self.extended_shoulder_angle_var = tk.DoubleVar(value=90.0)
+        self.extended_shoulder_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.extended_shoulder_angle_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.extended_shoulder_angle_scale.grid(row=14, column=1, padx=5)
+        self.extended_shoulder_angle_label = ttk.Label(control_frame, text="90°")
+        self.extended_shoulder_angle_label.grid(row=14, column=2)
+
+        # Sweep elbow extended angle
+        ttk.Label(control_frame, text="Extended Elbow Angle:").grid(row=15, column=0, sticky="w")
+        self.extended_elbow_angle_var = tk.DoubleVar(value=90.0)
+        self.extended_elbow_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.extended_elbow_angle_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.extended_elbow_angle_scale.grid(row=15, column=1, padx=5)
+        self.extended_elbow_angle_label = ttk.Label(control_frame, text="90°")
+        self.extended_elbow_angle_label.grid(row=15, column=2)
         
         # Sweep speed
-        ttk.Label(control_frame, text="Sweep Speed:").grid(row=13, column=0, sticky="w")
+        ttk.Label(control_frame, text="Sweep Speed:").grid(row=16, column=0, sticky="w")
         self.sweep_speed_var = tk.DoubleVar(value=2.0)
         self.sweep_speed_scale = ttk.Scale(control_frame, from_=0.5, to=10.0, variable=self.sweep_speed_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
-        self.sweep_speed_scale.grid(row=13, column=1, padx=5)
+        self.sweep_speed_scale.grid(row=16, column=1, padx=5)
         self.sweep_speed_label = ttk.Label(control_frame, text="2.0°/step")
-        self.sweep_speed_label.grid(row=13, column=2)
+        self.sweep_speed_label.grid(row=16, column=2)
         
         # Control buttons section
-        ttk.Label(control_frame, text="--- Control Buttons ---", font=("Arial", 10, "bold")).grid(row=14, column=0, columnspan=3, pady=(10, 5))
+        ttk.Label(control_frame, text="--- Control Buttons ---", font=("Arial", 10, "bold")).grid(row=17, column=0, columnspan=3, pady=(10, 5))
         
         # Game Start button
         self.game_start_btn = tk.Button(control_frame, text="GAME START", command=self.game_start,
                                       bg="green", fg="white", font=("Arial", 14, "bold"),
                                       width=18, height=2)
-        self.game_start_btn.grid(row=15, column=0, columnspan=3, pady=5)
+        self.game_start_btn.grid(row=18, column=0, columnspan=3, pady=5)
         
         # Big STOP button
         self.stop_btn = tk.Button(control_frame, text="EMERGENCY STOP", command=self.emergency_stop,
                                  bg="red", fg="white", font=("Arial", 14, "bold"),
                                  width=18, height=2)
-        self.stop_btn.grid(row=16, column=0, columnspan=3, pady=5)
+        self.stop_btn.grid(row=19, column=0, columnspan=3, pady=5)
         
         # Right side container for PID and telemetry
         right_container = ttk.Frame(main_paned)
@@ -395,7 +422,7 @@ class RobotControlGUI:
                     # Keep only last 5000 chars to prevent memory issues
                     if len(buffer) > 5000:
                         buffer = buffer[-5000:]
-                    time.sleep(0.5)
+                    time.sleep(0.1)
                     continue
             except Exception as e:
                 self.log(f"RX error: {e}")
@@ -504,9 +531,12 @@ class RobotControlGUI:
     
     def on_sweep_param_change(self, value):
         """Handle sweep parameter slider changes"""
-        self.sweep_start_angle_label.config(text=f"{self.sweep_start_angle_var.get():.1f}°")
-        self.sweep_end_angle_label.config(text=f"{self.sweep_end_angle_var.get():.1f}°")
-        self.sweep_arm_extension_label.config(text=f"{self.sweep_arm_extension_var.get():.1f}°")
+        self.start_base_angle_label.config(text=f"{self.start_base_angle_var.get():.1f}°")
+        self.end_base_angle_label.config(text=f"{self.end_base_angle_var.get():.1f}°")
+        self.init_shoulder_angle_label.config(text=f"{self.init_shoulder_angle_var.get():.1f}°")
+        self.init_elbow_angle_label.config(text=f"{self.init_elbow_angle_var.get():.1f}°")
+        self.extended_shoulder_angle_label.config(text=f"{self.extended_shoulder_angle_var.get():.1f}°")
+        self.extended_elbow_angle_label.config(text=f"{self.extended_elbow_angle_var.get():.1f}°")
         self.sweep_speed_label.config(text=f"{self.sweep_speed_var.get():.1f}°/step")
     
     def send_control_message(self):
@@ -568,14 +598,17 @@ class RobotControlGUI:
         
         msg = {
             "type": "sweep_for_pet",
-            "start_angle": self.sweep_start_angle_var.get(),
-            "end_angle": self.sweep_end_angle_var.get(),
-            "arm_extension": self.sweep_arm_extension_var.get(),
+            "start_base_angle": self.start_base_angle_var.get(),
+            "end_base_angle": self.end_base_angle_var.get(),
+            "init_shoulder_angle": self.init_shoulder_angle_var.get(),
+            "init_elbow_angle": self.init_elbow_angle_var.get(),
+            "extended_shoulder_angle": self.extended_shoulder_angle_var.get(),
+            "extended_elbow_angle": self.extended_elbow_angle_var.get(),
             "sweep_speed": self.sweep_speed_var.get()
         }
         
         self.send_message(msg)
-        self.log(f"Starting sweep for pet: {self.sweep_start_angle_var.get():.1f}° to {self.sweep_end_angle_var.get():.1f}°, ext={self.sweep_arm_extension_var.get():.1f}°, speed={self.sweep_speed_var.get():.1f}°/step")
+        self.log(f"Starting sweep for pet: {self.start_base_angle_var.get():.1f}° to {self.end_base_angle_var.get():.1f}°")
     
     def emergency_stop(self):
         """Emergency stop - set speed/magnitude to 0"""

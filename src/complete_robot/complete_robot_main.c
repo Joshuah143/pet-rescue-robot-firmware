@@ -209,9 +209,12 @@ noreturn void control_params_task(void *pvParameters) {
                 esp_err_t sweep_ret = sweep_for_pet(
                     &left_detection_ir,
                     &right_detection_ir,
-                    params->sweep_start_angle,
-                    params->sweep_end_angle,
-                    90.0f,  // Fixed extension for sweep
+                    params->start_base_angle,
+                    params->end_base_angle,
+                    params->init_shoulder_angle,
+                    params->init_elbow_angle,
+                    params->extended_shoulder_angle,
+                    params->extended_elbow_angle,
                     params->sweep_speed
                 );
                 

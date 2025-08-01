@@ -43,9 +43,12 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .v_white_mv_sensor2 = 100,
     .home_vertical_request = false,
     .sweep_request = false,
-    .sweep_start_angle = -60.0f,
-    .sweep_end_angle = 60.0f,
-    .sweep_arm_extension = 90.0f,
+    .start_base_angle = 0.0f,
+    .end_base_angle = 0.0f,
+    .init_shoulder_angle = 90.0f,
+    .init_elbow_angle = 90.0f,
+    .extended_shoulder_angle = 90.0f,
+    .extended_elbow_angle = 90.0f,
     .sweep_speed = 2.0f,
     .game_start_request = false};
 
@@ -187,26 +190,40 @@ static void process_json_message(const char *json_str) {
             // Extract sweep parameters
             cJSON *start_angle = cJSON_GetObjectItemCaseSensitive(root, "start_angle");
             cJSON *end_angle = cJSON_GetObjectItemCaseSensitive(root, "end_angle");
-            cJSON *arm_extension = cJSON_GetObjectItemCaseSensitive(root, "arm_extension");
+            cJSON *init_shoulder_angle = cJSON_GetObjectItemCaseSensitive(root, "init_shoulder_angle");
+            cJSON *init_elbow_angle = cJSON_GetObjectItemCaseSensitive(root, "init_elbow_angle");
+            cJSON *extended_shoulder_angle = cJSON_GetObjectItemCaseSensitive(root, "extended_shoulder_angle");
+            cJSON *extended_elbow_angle = cJSON_GetObjectItemCaseSensitive(root, "extended_elbow_angle");
             cJSON *sweep_speed = cJSON_GetObjectItemCaseSensitive(root, "sweep_speed");
             
             if (cJSON_IsNumber(start_angle)) {
-                control_params.sweep_start_angle = start_angle->valuedouble;
+                control_params.start_base_angle = start_angle->valuedouble;
             }
             if (cJSON_IsNumber(end_angle)) {
-                control_params.sweep_end_angle = end_angle->valuedouble;
+                control_params.end_base_angle = end_angle->valuedouble;
             }
-            if (cJSON_IsNumber(arm_extension)) {
-                control_params.sweep_arm_extension = arm_extension->valuedouble;
+            if (cJSON_IsNumber(init_shoulder_angle)) {
+                control_params.init_shoulder_angle = init_shoulder_angle->valuedouble;
+            }
+            if (cJSON_IsNumber(init_elbow_angle)) {
+                control_params.init_elbow_angle = init_elbow_angle->valuedouble;
+            }
+            if (cJSON_IsNumber(extended_shoulder_angle)) {
+                control_params.extended_shoulder_angle = extended_shoulder_angle->valuedouble;
+            }
+            if (cJSON_IsNumber(extended_elbow_angle)) {
+                control_params.extended_elbow_angle = extended_elbow_angle->valuedouble;
             }
             if (cJSON_IsNumber(sweep_speed)) {
                 control_params.sweep_speed = sweep_speed->valuedouble;
             }
             
             xSemaphoreGive(params_mutex);
-            ESP_LOGI(TAG, "Sweep for pet command received: start=%.1f, end=%.1f, ext=%.1f, speed=%.1f",
-                     control_params.sweep_start_angle, control_params.sweep_end_angle,
-                     control_params.sweep_arm_extension, control_params.sweep_speed);
+            ESP_LOGI(TAG, "Sweep for pet command received: start=%.1f, end=%.1f, init_shoulder=%.1f, init_elbow=%.1f, ext_shoulder=%.1f, ext_elbow=%.1f, speed=%.1f",
+                     (double)control_params.start_base_angle, (double)control_params.end_base_angle,
+                     (double)control_params.init_shoulder_angle, (double)control_params.init_elbow_angle,
+                     (double)control_params.extended_shoulder_angle, (double)control_params.extended_elbow_angle,
+                     (double)control_params.sweep_speed);
             serial_protocol_send_ack(MSG_TYPE_CONTROL);
         }
     } else if (strcmp(type->valuestring, "game_start") == 0) {
