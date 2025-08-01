@@ -42,6 +42,9 @@ typedef struct {
     float extended_elbow_angle;
     float sweep_speed;
     bool game_start_request;
+    bool shooter_on;           // Shooter on/off control
+    float return_speed;        // Speed for turning back to line when lost (0-1)
+    float off_line_magnitude;  // Forward speed when off line (0-1)
 } serial_control_params_t;
 
 // Callbacks for PID parameters
