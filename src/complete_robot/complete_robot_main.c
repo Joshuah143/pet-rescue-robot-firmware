@@ -25,6 +25,7 @@
 #include "arm_ik_control.h"
 #include "wall_detection.h"
 #include "basket_detection.h"
+#include "shooter.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 0
