@@ -10,8 +10,8 @@
 #include "sweep.h"
 
 const float SETPOINT = 0.0f;
-const float MID = 2500; // some value above ground noise for both sensors
-const float RETURN_SPEED = 0.6f; // Speed to return to line if lost
+const float MID = 2200; // some value above ground noise for both sensors
+const float RETURN_SPEED = 0.4f; // Speed to return to line if lost NOTE: may be useful to add this to the GUI to tune
 
 static const char *TAG = "drive_system";
 

@@ -24,6 +24,7 @@
 #include "sweep.h"
 #include "arm_ik_control.h"
 #include "wall_detection.h"
+#include "basket_detection.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 0
@@ -57,14 +58,14 @@ static ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .v_white_mv = 100};
 
 // IR for item detection
-static ir_sensor_t left_detection_ir = {.name = "detection_left",
+static ir_sensor_t right_detection_ir = {.name = "pet_detection_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_5,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-static ir_sensor_t right_detection_ir = {.name = "detection_right",
+static ir_sensor_t left_detection_ir = {.name = "pet_detection_left",
     .adc_unit = ADC_UNIT_2,
     .analog_ch = ADC_CHANNEL_3,
     .bitwidth = ADC_BITWIDTH_12,
@@ -80,6 +81,15 @@ static ir_sensor_t wall_ir_sensor = {.name = "wall_detection",
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
+// Basket detection IR
+static ir_sensor_t basket_detection_ir = {.name = "basket detection",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_6,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .mag_1kHz = 0,
+    .mag_10kHz = 0};
 
 /* <---> Arm servo configs <---> */
 // Base on GPIO 14
@@ -283,6 +293,8 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "wall_ir_mv", wall_ir_sensor.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "basket_detection_1kHz_mag", basket_detection_ir.mag_1kHz);
+
         EventBits_t event_bits = xEventGroupGetBits(master_event_group);
         cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
 
@@ -391,6 +403,7 @@ void app_main(void) {
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
     ir_sensor_init(&wall_ir_sensor);
+    ir_sensor_init(&basket_detection_ir);
     
     // Start wall detection task
     wall_detection_task_start(&wall_ir_sensor, master_event_group);
@@ -439,9 +452,9 @@ void app_main(void) {
 #endif // USE_MANUAL_DRIVE
 
     PID_Config pid_cfg = {
-        .Kp = 0.0005f,
+        .Kp = 0.0002f,
         .Ki = 0.0f,
-        .Kd = 0.0001f,
+        .Kd = 0.0002f,
         .out_min = -0.6f, // Limit turn rate
         .out_max = 0.6f // Limit turn rate
     };
@@ -508,6 +521,11 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
     }
 #endif
+
+    // Basket detector task
+    // xTaskCreatePinnedToCore(basket_detection_task, "basket_detection",
+    //                         4096, &basket_detection_ir,
+    //                         5, NULL, APP_CPU_NUM);
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
