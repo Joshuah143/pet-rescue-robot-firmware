@@ -20,22 +20,31 @@ typedef struct {
     float drive_kp;
     float drive_ki;
     float drive_kd;
-    float arm_target_angle;
-    float vertical_target_height;
-    float vertical_up_duty;
-    float vertical_down_duty;
-    float claw_servo_angle;
-    float extension_servo_angle;
+    // Arm direct servo control
+    float base_servo_angle;     // Base servo angle 0-180
+    float shoulder_servo_angle; // Shoulder servo angle 0-180
+    float elbow_servo_angle;    // Elbow servo angle 0-180
+    float gripper_servo_angle;  // Gripper servo angle 0-180
+    float x_distance;
+    float y_distance;
+    float theta_angle;
     uint16_t v_black_mv_sensor1;
     uint16_t v_white_mv_sensor1;
     uint16_t v_black_mv_sensor2;
     uint16_t v_white_mv_sensor2;
     bool home_vertical_request;
     bool sweep_request;
-    float sweep_start_angle;
-    float sweep_end_angle;
-    float sweep_arm_extension;
+    float start_base_angle;
+    float end_base_angle;
+    float init_shoulder_angle;
+    float init_elbow_angle;
+    float extended_shoulder_angle;
+    float extended_elbow_angle;
     float sweep_speed;
+    bool game_start_request;
+    bool shooter_on;           // Shooter on/off control
+    float return_speed;        // Speed for turning back to line when lost (0-1)
+    float off_line_magnitude;  // Forward speed when off line (0-1)
 } serial_control_params_t;
 
 // Callbacks for PID parameters

@@ -13,7 +13,6 @@
 #define CLAW_TRIGGER_PIN GPIO_NUM_15
 
 #define ESP_INTR_FLAG_DEFAULT 0
-static QueueHandle_t gpio_evt_queue = NULL; // May not be able to make multiple queues with this...
 
 typedef struct {
     gpio_num_t gpio_num;      // PWM output pin

@@ -87,7 +87,7 @@ esp_err_t h_bridge_init(h_bridge_handle_t *handle, const dual_h_bridge_config_t 
  *                  positive values turn right, and 0 goes straight
  * @return esp_err_t ESP_OK on success, error code on failure
  */
-esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direction) {
+esp_err_t set_motor_control(h_bridge_handle_t *handle, const float speed, const float direction) {
     if (handle == NULL || !handle->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -99,12 +99,12 @@ esp_err_t set_motor_control(h_bridge_handle_t *handle, float speed, float direct
     float left_motor_speed  = speed + direction;
     float right_motor_speed = speed - direction;
 
-    /* 1)  Shift upward whenever either wheel would go negative -------- */
-    float min_val = fminf(left_motor_speed, right_motor_speed);
-    if (min_val < 0.0f) {
-        left_motor_speed  -= min_val;   // add |min_val| to both
-        right_motor_speed -= min_val;   // smallest one becomes 0
-    }
+    // /* 1)  Shift upward whenever either wheel would go negative -------- */
+    // float min_val = fminf(left_motor_speed, right_motor_speed);
+    // if (min_val < 0.0f) {
+    //     left_motor_speed  -= min_val;   // add |min_val| to both
+    //     right_motor_speed -= min_val;   // smallest one becomes 0
+    // }
 
     /* 2)  Uniformly scale down if we now exceed the 0.98 ceiling ------- */
     float max_val = fmaxf(left_motor_speed, right_motor_speed);

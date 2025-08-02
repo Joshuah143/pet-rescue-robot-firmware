@@ -5,6 +5,10 @@
 #include <string.h>
 #include <stdnoreturn.h>
 
+#define L1mm 197
+#define L2mm 145
+
+
 static const char *TAG = "arm_control";
 static arm_control_config_t *arm_control_config;
 
@@ -84,7 +88,7 @@ noreturn static void arm_control_task(void *pvParameters) {
                 }
             }
 
-            const esp_err_t esp_err = single_h_bridge_set_speed(arm_control_config->h_bridge, vertical_motor_speed);
+            const esp_err_t esp_err = single_h_bridge_set_speed(arm_control_config->h_bridge, -vertical_motor_speed);
             if (esp_err != ESP_OK) {
                 ESP_LOGE(TAG, "Failed to set h_bridge speed: %s", esp_err_to_name(esp_err));
             }
@@ -271,7 +275,7 @@ esp_err_t arm_control_home_vertical(void) {
     
     while (gpio_get_level(arm_control_config->limit_switch_pin) == 0) {
 
-        const float homing_speed = -1.0f;
+        const float homing_speed = 1.0f;
         const uint32_t timeout_ms = 10000;
 
         // Check for timeout

@@ -8,7 +8,7 @@
 #include "freertos/task.h"
 
 #include "adc_manager.h"
-#include "arm_control.h"
+#include "arm_direct_control.h"
 #include "blinky.h"
 #include "cJSON.h"
 #include "cont_servos.h"
@@ -18,32 +18,39 @@
 #include "irs.h"
 #include "mg90s_servos.h"
 #include "pid.h"
-#include "pot.h"
+// #include "pot.h"
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
 #include "sweep.h"
+#include "arm_ik_control.h"
+#include "wall_detection.h"
+#include "basket_detection.h"
+#include "shooter.h"
 
 #define BLINKY_PIN 2
 #define USE_MANUAL_DRIVE 0
 
-const char *TAG = "main_drive_train";
+const char *TAG = "main_complete_robot";
 
-ir_sensor_t wall_detect_ir = {.name = "wall_detect_ir",
-    .adc_unit = ADC_UNIT_1,
-    .analog_ch = ADC_CHANNEL_2,
-    .bitwidth = ADC_BITWIDTH_12,
-    .atten = ADC_ATTEN_DB_12,
-    .v_black_mv = 2500,
-    .v_white_mv = 100};
+#define GAME_START_PRESSED	( 1 << 0 )
+#define WALL_IR_STATE_LOW	( 1 << 1 )
+#define WALL_IR_STATE_HIGH ( 1 << 2 )
+
+// Arm control hardware
+static mg90s_handle_t base_servo;
+static mg90s_handle_t shoulder_servo;
+static mg90s_handle_t elbow_servo;
+static mg90s_handle_t gripper_servo;
+
 // IR for line follow
-ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
+static ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_0,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
+static ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_3,
     .bitwidth = ADC_BITWIDTH_12,
@@ -52,20 +59,100 @@ ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .v_white_mv = 100};
 
 // IR for item detection
-ir_sensor_t left_detection_ir = {.name = "detection_left",
+static ir_sensor_t right_detection_ir = {.name = "pet_detection_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_5,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
-ir_sensor_t right_detection_ir = {.name = "detection_right",
-    .adc_unit = ADC_UNIT_1,
-    .analog_ch = ADC_CHANNEL_0,
+static ir_sensor_t left_detection_ir = {.name = "pet_detection_left",
+    .adc_unit = ADC_UNIT_2,
+    .analog_ch = ADC_CHANNEL_3,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
+// Wall detection IR sensor
+static ir_sensor_t wall_ir_sensor = {.name = "wall_detection",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_2,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
+
+// Basket detection IR
+static ir_sensor_t basket_detection_ir = {.name = "basket detection",
+    .adc_unit = ADC_UNIT_1,
+    .analog_ch = ADC_CHANNEL_6,
+    .bitwidth = ADC_BITWIDTH_12,
+    .atten = ADC_ATTEN_DB_12,
+    .mag_1kHz = 0,
+    .mag_10kHz = 0};
+
+/* <---> Arm servo configs <---> */
+// Base on GPIO 14
+mg90s_config_t base_servo_config = {
+    .gpio_num = GPIO_NUM_14,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_4,
+    .timer = LEDC_TIMER_3};
+
+// Shoulder servo on GPIO 7
+mg90s_config_t shoulder_servo_config = {
+    .gpio_num = GPIO_NUM_7,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_5,
+    .timer = LEDC_TIMER_3
+};
+
+// Elbow servo on GPIO 8
+mg90s_config_t elbow_servo_config = {
+    .gpio_num = GPIO_NUM_8,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_6,
+    .timer = LEDC_TIMER_3};
+
+// Gripper servo on GPIO 32
+mg90s_config_t gripper_servo_config = {
+    .gpio_num = GPIO_NUM_32,
+    .gpio_trig_num = GPIO_NUM_MAX,
+    .channel = LEDC_CHANNEL_0,
+    .timer = LEDC_TIMER_3};
+
+/* <---> Arm direct configs <---> */
+static arm_direct_config_t arm_config = {
+    .base_servo = &base_servo,
+    .shoulder_servo = &shoulder_servo,
+    .elbow_servo = &elbow_servo,
+    .gripper_servo = &gripper_servo};
+
+/* <---> Arm IK configs <---> */
+arm_ik_config_t arm_ik_config = {
+    .base_servo = &base_servo,
+    .shoulder_servo = &shoulder_servo,
+    .elbow_servo = &elbow_servo,
+    .gripper_servo = &gripper_servo,
+
+    .link1_length = 196.85f,
+    .link2_length = 146.06f,
+
+    .base_min = 0,
+    .base_max = 180,
+
+    .shoulder_min = 0,
+    .shoulder_max = 180,
+
+    .elbow_min = 0,
+    .elbow_max = 180,
+
+    .shoulder_offset = 90.0f,
+    .elbow_offset = 0.0f};
+
+// const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin - Now using ADC
+const gpio_num_t GAME_START_PIN = GPIO_NUM_37; // Game start button pin
 
 // Static control parameters
 static PID drive_pid;
@@ -73,31 +160,47 @@ static float drive_magnitude = 0.0f;
 static float direction = 0.0f;
 static bool motor_enable = true;
 
-// Arm control hardware
-static cont_servo_handle_t arm_servo;
-static pot_handle_t arm_pot;
-
-// Vertical control hardware
-static encoder_handle_t vertical_encoder;
-static single_h_bridge_handle_t vertical_h_bridge;
-
 static h_bridge_handle_t drive_motors;
 static float motor_left_speed = 0.0f;
 static float motor_right_speed = 0.0f;
+
+static EventGroupHandle_t master_event_group = NULL;
+
+// Shooter config
+static shooter_handle_t shooter;
+static shooter_config_t shooter_config = {
+    .gpio_num = GPIO_NUM_13,
+    .channel = LEDC_CHANNEL_7,
+    .timer = LEDC_TIMER_1,
+    .frequency = 1000,
+    .duty_cycle_percent = 100
+};
+
+void IRAM_ATTR game_start_isr_handler(void *arg) {
+    BaseType_t xHigherPriorityTaskWoken = pdTRUE; // we want to wake up the task immediately
+    xEventGroupSetBitsFromISR(master_event_group, GAME_START_PRESSED, &xHigherPriorityTaskWoken);
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+}
+
+// Wall IR ISR handler removed - now using ADC task
 
 // Task to update control parameters from Serial
 noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
-            // PID params are now updated via serial callback
+#if !USE_MANUAL_DRIVE
+            // Only call set_drive_speed in autonomous mode when drive system is initialized
+            set_drive_speed(params->magnitude);
+#else
+            // In manual mode, update the local variable directly
             drive_magnitude = params->magnitude;
+#endif
 
             drive_pid.Kp = params->drive_kp;
             drive_pid.Ki = params->drive_ki;
             drive_pid.Kd = params->drive_kd;
             //  ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
-
 #if USE_MANUAL_DRIVE
             // In manual mode, use serial control values
             float speed = params->magnitude; // Speed from magnitude slider
@@ -107,17 +210,16 @@ noreturn void control_params_task(void *pvParameters) {
                 set_motor_control(&drive_motors, speed, direction);
             }
 
-            // Update arm control target angle in manual mode
-            set_arm_angle(params->arm_target_angle);
-            set_arm_height(params->vertical_target_height);
-            set_claw_extension(params->extension_servo_angle);
-            set_claw_grab(params->claw_servo_angle);
+            // Update arm servos directly
+            arm_direct_set_all(params->base_servo_angle, params->shoulder_servo_angle,
+                              params->elbow_servo_angle, params->gripper_servo_angle);
 
+            // Update arm IK directly
+            // arm_set_position(params->x_distance, params->y_distance, params->theta_angle);
 
-            // Check for home vertical request
+            // Check for home request
             if (params->home_vertical_request) {
-                ESP_LOGI(TAG, "Executing home vertical command");
-                arm_control_home_vertical();
+                ESP_LOGI(TAG, "Executing home command");
                 params->home_vertical_request = false; // Clear the flag
             }
             
@@ -128,9 +230,12 @@ noreturn void control_params_task(void *pvParameters) {
                 esp_err_t sweep_ret = sweep_for_pet(
                     &left_detection_ir,
                     &right_detection_ir,
-                    params->sweep_start_angle,
-                    params->sweep_end_angle,
-                    params->sweep_arm_extension,
+                    params->start_base_angle,
+                    params->end_base_angle,
+                    params->init_shoulder_angle,
+                    params->init_elbow_angle,
+                    params->extended_shoulder_angle,
+                    params->extended_elbow_angle,
                     params->sweep_speed
                 );
                 
@@ -141,6 +246,21 @@ noreturn void control_params_task(void *pvParameters) {
                 }
                 
                 params->sweep_request = false; // Clear the flag
+            }
+            
+            // Check for game start request
+            if (params->game_start_request) {
+                ESP_LOGI(TAG, "Executing game start command");
+                // Set the game start event bit
+                xEventGroupSetBits(master_event_group, GAME_START_PRESSED);
+                params->game_start_request = false; // Clear the flag
+            }
+            
+            // Check for shooter control
+            if (params->shooter_on) {
+                shooter_on(&shooter);
+            } else {
+                shooter_off(&shooter);
             }
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
@@ -164,9 +284,6 @@ noreturn void telemetry_task(void *pvParameters) {
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
 
-        // Always read wall detector ir
-        ir_sensor_read(&wall_detect_ir);
-
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -181,31 +298,33 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON *telemetry = cJSON_CreateObject();
         cJSON_AddNumberToObject(telemetry, "left_motor_actual", motor_left_speed);
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
-
+#if !USE_MANUAL_DRIVE
+        // Only get drive system speed if drive system is initialized (autonomous mode)
+        cJSON_AddNumberToObject(telemetry, "drive_sys_speed", drive_system_get_magnitude());
+#else
+        // In manual mode, use the drive_magnitude variable directly
+        cJSON_AddNumberToObject(telemetry, "drive_sys_speed", drive_magnitude);
+#endif
         // IR sensor data
         cJSON_AddNumberToObject(telemetry, "ir_left_mv", left_line_follow_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_mv", right_line_follow_ir.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "wall_detect_ir", wall_detect_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "wall_ir_mv", wall_ir_sensor.curr_v_mv);
+        cJSON_AddNumberToObject(telemetry, "basket_detection_1kHz_mag", basket_detection_ir.mag_1kHz);
+
+        EventBits_t event_bits = xEventGroupGetBits(master_event_group);
+        cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
 
         // Add drive loop counter to see if task is running
 #if !USE_MANUAL_DRIVE
         const line_follow_state_t state = get_line_state();
-        const uint32_t counter = get_drive_loop_counter();
-        
-        // Debug log to see if these functions are being called
-        static uint32_t telem_debug_counter = 0;
-        if (telem_debug_counter++ % 10 == 0) {  // Log every 5 seconds (10 * 500ms)
-            ESP_LOGE(TAG, "TELEMETRY DEBUG: state=%d, counter=%lu, USE_MANUAL_DRIVE=%d", 
-                     (int)state, (unsigned long)counter, USE_MANUAL_DRIVE);
-        }
         
         cJSON_AddStringToObject(telemetry, "line_follow_state",
             state == LEFT_LINE_STATE ? "LEFT_LINE" :
             state == RIGHT_LINE_STATE ? "RIGHT_LINE" :
             "ERROR");
-        cJSON_AddNumberToObject(telemetry, "drive_loop_counter", counter);
+
 #else
         cJSON_AddNumberToObject(telemetry, "drive_loop_counter", -1);  // -1 indicates manual mode
         cJSON_AddStringToObject(telemetry, "line_follow_state", "MANUAL_MODE");
@@ -216,40 +335,30 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "drive_ki", drive_pid.Ki);
         cJSON_AddNumberToObject(telemetry, "drive_kd", drive_pid.Kd);
 
-        // Arm control data
-        float arm_current_angle = 0.0f;
-        float arm_target_angle = 0.0f;
-        float vertical_current_height = 0.0f;
-        float vertical_target_height = 0.0f;
-        float claw_servo_angle = 0.0f;
-        float extension_servo_angle = 0.0f;
-        arm_control_get_status(
-            &arm_current_angle,
-            &arm_target_angle,
-            &vertical_current_height,
-            &vertical_target_height,
-            &claw_servo_angle,
-            &extension_servo_angle
-            );
-
-        cJSON_AddNumberToObject(telemetry, "arm_current_angle", arm_current_angle);
-        cJSON_AddNumberToObject(telemetry, "arm_target_angle", arm_target_angle);
-        cJSON_AddNumberToObject(telemetry, "vertical_current_height", vertical_current_height);
-        cJSON_AddNumberToObject(telemetry, "vertical_target_height", vertical_target_height);
+        // Arm servo angle data
+        float base_angle = 0.0f;
+        float shoulder_angle = 0.0f;
+        float elbow_angle = 0.0f;
+        float gripper_angle = 0.0f;
+        arm_direct_get_angles(&base_angle, &shoulder_angle, &elbow_angle, &gripper_angle);
         
-        // Encoder debug data
-        uint32_t encoder_interrupts = encoder_get_interrupt_count(&vertical_encoder);
-        int32_t encoder_position = encoder_get_position(&vertical_encoder);
-        uint32_t invalid_count = 0;
-        if (vertical_encoder.initialized) {
-            invalid_count = vertical_encoder.invalid_transitions;
-        }
-        cJSON_AddNumberToObject(telemetry, "encoder_interrupts", encoder_interrupts);
-        cJSON_AddNumberToObject(telemetry, "encoder_position", encoder_position);
-        cJSON_AddNumberToObject(telemetry, "encoder_invalid", invalid_count);
-        cJSON_AddNumberToObject(telemetry, "encoder_valid", encoder_interrupts - invalid_count);
-        cJSON_AddNumberToObject(telemetry, "claw_servo_angle", claw_servo_angle);
-        cJSON_AddNumberToObject(telemetry, "extension_servo_angle", extension_servo_angle);
+        cJSON_AddNumberToObject(telemetry, "base_servo_angle", base_angle);
+        cJSON_AddNumberToObject(telemetry, "shoulder_servo_angle", shoulder_angle);
+        cJSON_AddNumberToObject(telemetry, "elbow_servo_angle", elbow_angle);
+        cJSON_AddNumberToObject(telemetry, "gripper_servo_angle", gripper_angle);
+        
+        // Arm IK data
+        float x_pos = 0.0f;
+        float y_pos = 0.0f;
+        float theta_angle = 0.0f;
+        arm_get_position(&x_pos, &y_pos, &theta_angle);
+
+        cJSON_AddNumberToObject(telemetry, "x_position", x_pos);
+        cJSON_AddNumberToObject(telemetry, "y_position", y_pos);
+        cJSON_AddNumberToObject(telemetry, "theta_angle", theta_angle);
+        
+        // Shooter state
+        cJSON_AddBoolToObject(telemetry, "shooter_on", shooter_is_on(&shooter));
 
         cJSON_AddItemToObject(root, "telemetry", telemetry);
 
@@ -276,17 +385,30 @@ noreturn void telemetry_task(void *pvParameters) {
 
         cJSON_Delete(root);
 
-        vTaskDelay(pdMS_TO_TICKS(500)); // Send telemetry at 2Hz
+        vTaskDelay(pdMS_TO_TICKS(100)); // Send telemetry at 2Hz
     }
 }
 
 // cppcheck-suppress unusedFunction
 void app_main(void) {
-    // Set custom log output to ensure logs don't interfere with serial protocol
+    master_event_group = xEventGroupCreate();
+
+    // Initialize GPIO for game start button
+    gpio_config_t game_start_config = {
+        .pin_bit_mask = (1ULL << GAME_START_PIN),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_ANYEDGE // Trigger on rising edge
+    };
+    gpio_config(&game_start_config);
+
+    // Install ISR handler for game start button
+    gpio_install_isr_service(ESP_INTR_FLAG_DEFAULT);
+    gpio_isr_handler_add(GAME_START_PIN, game_start_isr_handler, NULL);
 
     // Reduce logging from noisy components
-    esp_log_level_set("pot", ESP_LOG_ERROR);
-    esp_log_level_set("arm_control", ESP_LOG_WARN);
+    esp_log_level_set("arm_ik_control", ESP_LOG_INFO);
 
     // Initialize ADC manager first
     ESP_LOGI(TAG, "Initializing ADC manager...");
@@ -301,7 +423,12 @@ void app_main(void) {
     ir_sensor_init(&right_line_follow_ir);
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
-    ir_sensor_init(&wall_detect_ir);
+    ir_sensor_init(&wall_ir_sensor);
+    ir_sensor_init(&basket_detection_ir);
+    
+    // Start wall detection task
+    wall_detection_task_start(&wall_ir_sensor, master_event_group);
+    ESP_LOGI(TAG, "Wall detection task started");
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
     esp_err_t serial_ret = serial_protocol_init();
@@ -312,8 +439,8 @@ void app_main(void) {
     init_blinky_task(BLINKY_PIN);
 
     dual_h_bridge_config_t config = {.motor_a_fwd_pwm_pin = GPIO_NUM_22,
-        .motor_a_rev_pwm_pin = GPIO_NUM_19,
-        .motor_b_fwd_pwm_pin = GPIO_NUM_5,
+        .motor_a_rev_pwm_pin = GPIO_NUM_5,
+        .motor_b_fwd_pwm_pin = GPIO_NUM_19,
         .motor_b_rev_pwm_pin = GPIO_NUM_4,
         .motor_a_fwd_pwm_channel = LEDC_CHANNEL_0,
         .motor_a_rev_pwm_channel = LEDC_CHANNEL_1,
@@ -343,16 +470,20 @@ void app_main(void) {
 #else
     ESP_LOGI(TAG, "Starting in AUTONOMOUS mode");
     ESP_LOGE(TAG, "AUTONOMOUS MODE - Line following should be enabled!");
+#endif // USE_MANUAL_DRIVE
 
     PID_Config pid_cfg = {
-        .Kp = 0.0005f,
+        .Kp = 0.0002f,
         .Ki = 0.0f,
-        .Kd = 0.0001f,
+        .Kd = 0.0002f,
         .out_min = -0.6f, // Limit turn rate
-        .out_max = 0.6f   // Limit turn rate
+        .out_max = 0.6f // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
 
+    // Get serial control params pointer for configurable values
+    serial_control_params_t *serial_params = serial_protocol_get_control_params();
+    
     drive_sys_params_t drive_sys_params = {
         .pid_controller = &drive_pid,
         .motors = &drive_motors,
@@ -361,138 +492,118 @@ void app_main(void) {
         .sample_period_ms = 10,
         .ir1 = left_line_follow_ir, // left
         .ir2 = right_line_follow_ir, // right
-        .wall_detect_ir = wall_detect_ir,
         .right_detection_ir = right_detection_ir,
-        .left_detection_ir = left_detection_ir};
+        .left_detection_ir = left_detection_ir,
+        .return_speed = &serial_params->return_speed,
+        .off_line_magnitude = &serial_params->off_line_magnitude};
 
-#endif // USE_MANUAL_DRIVE
-
-    // Initialize arm control hardware
-    // Configure potentiometer
-    pot_config_t pot_config = {.gpio_pin = GPIO_NUM_25, // ADC2_CH8
-        .adc_unit = ADC_UNIT_2,
-        .adc_channel = ADC_CHANNEL_8,
-        .max_angle_degrees = 330};
-
-    esp_err_t pot_ret = pot_init(&arm_pot, &pot_config);
-    if (pot_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize arm potentiometer: %s", esp_err_to_name(pot_ret));
-    }
-
-    // Configure continuous servo
-    cont_servo_config_t cont_servo_config = {
-        .gpio_num = GPIO_NUM_32,   // NOTE: 35 cannot be used, 1 is next to it
-        .channel = LEDC_CHANNEL_7, // Use channel 7 to avoid conflicts
-        .timer = LEDC_TIMER_1};
-
-    esp_err_t cont_servo_ret = cont_servo_init(&cont_servo_config, &arm_servo);
-    if (cont_servo_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize arm servo: %s", esp_err_to_name(cont_servo_ret));
-    }
-
-    // Initialize vertical control hardware
-    // Configure encoder for vertical position
-    encoder_config_t encoder_config = {
-        .pin_a = GPIO_NUM_10,
-        .pin_b = GPIO_NUM_9,
-        .counts_per_rotation = 24 // 24 CPR with 4 transitions = 96 total counts per rotation
-    };
-
-    esp_err_t encoder_ret = encoder_init(&vertical_encoder, &encoder_config);
-    if (encoder_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize vertical encoder: %s", esp_err_to_name(encoder_ret));
-    }
-
-    // Configure single H-bridge for vertical motor
-    single_h_bridge_config_t vertical_h_bridge_config = {
-        .motor_fwd_pwm_pin = GPIO_NUM_14, // Forward pin
-        .motor_rev_pwm_pin = GPIO_NUM_12, // Reverse pin
-        .motor_fwd_pwm_channel = LEDC_CHANNEL_5,
-        .motor_rev_pwm_channel = LEDC_CHANNEL_6,
-        .ledc_speed_mode = LEDC_HIGH_SPEED_MODE,
-        .motor_pwm_freq = 1000,
-        .pwm_rise_time = 0.0f,
-        .ledc_timer_number = LEDC_TIMER_2};
-
-    esp_err_t vertical_h_ret = single_h_bridge_init(&vertical_h_bridge, &vertical_h_bridge_config);
-    if (vertical_h_ret != ESP_OK) {
-        ESP_LOGE(
-            TAG, "Failed to initialize vertical H-bridge: %s", esp_err_to_name(vertical_h_ret));
-    }
+    /* <---------> Initialize arm servos <---------> */
 
     ESP_LOGI(TAG, "Initializing MG90S servos...");
-
-    // Claw servo on GPIO 7
-    mg90s_config_t claw_servo_config = {
-        .gpio_num = GPIO_NUM_7,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_4,
-        .timer = LEDC_TIMER_1 // Use timer 1 (servos use LEDC_LOW_SPEED_MODE)
-    };
-
-    static mg90s_handle_t claw_servo;
-    esp_err_t claw_ret = mg90s_init(&claw_servo_config, &claw_servo);
-    if (claw_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize claw servo: %s", esp_err_to_name(claw_ret));
+    
+    // Initialize base
+    esp_err_t base_ret = mg90s_init(&base_servo_config, &base_servo);
+    if (base_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize base servo: %s", esp_err_to_name(base_ret));
     }
 
-    // Extension servo
-    mg90s_config_t extension_servo_config = {
-        .gpio_num = GPIO_NUM_8,
-        .gpio_trig_num = GPIO_NUM_MAX,
-        .channel = LEDC_CHANNEL_5,
-        .timer = LEDC_TIMER_1 // Same timer as claw servo
-    };
-
-    static mg90s_handle_t extension_servo;
-    esp_err_t extension_ret = mg90s_init(&extension_servo_config, &extension_servo);
-    if (extension_ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize extension servo: %s", esp_err_to_name(extension_ret));
+    // Initialize shoulder
+    esp_err_t shoulder_ret = mg90s_init(&shoulder_servo_config, &shoulder_servo);
+    if (shoulder_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize shoulder servo: %s", esp_err_to_name(shoulder_ret));
     }
 
-    static arm_control_config_t arm_config = {
-        .servo = &arm_servo,
-        .pot = &arm_pot,
-        .encoder = &vertical_encoder,
-        .h_bridge = &vertical_h_bridge,
-        .grab_servo = &claw_servo,
-        .extension_servo = &extension_servo,
-        .limit_switch_pin = GPIO_NUM_37, // Limit switch pin
-        .sample_period_ms = 20, // 50Hz control loop
-        .config_mutex = NULL,
-        .homed = false,
-        .rotational_deadband = 3.0f, // 3 degrees deadband for rotation
-        .vertical_deadband = 10.0f, // 10 units deadband for vertical movement
-        .vertical_duty_cycle = 0.9f, // 50% duty cycle for upward movement
-        .target = {
-            .vertical_target = 0.0f,
-            .rotation_target = 0.0f,
-            .claw_target_extension = 0.0f,
-            .claw_target_opening = 0.0f
-        }
-    };
+    // Initialize elbow
+    esp_err_t elbow_ret = mg90s_init(&elbow_servo_config, &elbow_servo);
+    if (elbow_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize elbow servo: %s", esp_err_to_name(elbow_ret));
+    }
+    
+    // Initialize gripper
+    esp_err_t gripper_ret = mg90s_init(&gripper_servo_config, &gripper_servo);
+    if (gripper_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize gripper servo: %s", esp_err_to_name(gripper_ret));
+    }
 
-    arm_config.config_mutex = xSemaphoreCreateMutex();
+    /* <---------> Initialize arm <---------> */
 
-    // arm_control_init(&arm_config);
+    esp_err_t arm_ret = arm_direct_init(&arm_config);
+    if (arm_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize arm direct control: %s", esp_err_to_name(arm_ret));
+    }
+    
+    /* <---------> Initialize IK control <---------> */
 
-    // esp_err_t homing_ret = arm_control_home_vertical(); // Only returns when homing is complete
-    // if (homing_ret != ESP_OK) {
-        // ESP_LOGE(TAG, "Vertical homing failed: %s", esp_err_to_name(homing_ret));
-        // Optionally abort or retry here
-    // } else {
-        // ESP_LOGI(TAG, "Vertical homing complete. Proceeding to drive system init.");
-        esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
-        if (drive_ret == ESP_OK) {
-            ESP_LOGI(TAG, "Drive system initialized successfully!");
-        } else {
-            ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
-        }
-    // }
+    esp_err_t arm_ik_ret = arm_ik_init(&arm_ik_config);
+    if (arm_ik_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize arm ik control: %s", esp_err_to_name(arm_ik_ret));
+    }
+
+    /* <---------> Initialize shooter <---------> */
+
+    ESP_LOGI(TAG, "Initializing shooter...");
+    esp_err_t shooter_ret = shooter_init(&shooter_config, &shooter);
+    if (shooter_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize shooter: %s", esp_err_to_name(shooter_ret));
+    }
+
+#if !USE_MANUAL_DRIVE
+    esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
+    if (drive_ret == ESP_OK) {
+        ESP_LOGI(TAG, "Drive system initialized successfully!");
+    } else {
+        ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
+    }
+#endif
+
+    // Basket detector task
+    // xTaskCreatePinnedToCore(basket_detection_task, "basket_detection",
+    //                         4096, &basket_detection_ir,
+    //                         5, NULL, APP_CPU_NUM);
 
     // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 2048, NULL, 5, NULL);
+    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+
+    ESP_LOGI(TAG, "Starting control loop");
 }
 
-#endif // COMPLETE_ROBOT
+#if !USE_MANUAL_DRIVE
+
+noreturn void auto_control_task(void *pvParameters) {
+    // init robot on boot
+    // this is algo init NOT sensor init, for example, homing the arm, setting initial PID values, NOT setting up IR sensors
+    while (1) {
+        // wait till the start button is clicked
+        xEventGroupWaitBits(master_event_group,
+            GAME_START_PRESSED,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        ESP_LOGI(TAG, "Auto control task started");
+
+        set_drive_speed(0.5f); // drive to door
+
+        // // wait for wall IR to go high, then wait for it to go low
+        // xEventGroupWaitBits(master_event_group,
+        //     WALL_IR_STATE_HIGH,
+        //     pdTRUE,
+        //     pdFALSE,
+        //     portMAX_DELAY);
+        //
+        // xEventGroupWaitBits(master_event_group,
+        //     WALL_IR_STATE_LOW,
+        //     pdTRUE,
+        //     pdFALSE,
+        //     portMAX_DELAY);
+        //
+        // // stop after wall is cleared
+        // set_drive_speed(0.0f);
+        //
+        // // TODO: LIFT PET AND CONTINUE TO WINDOW
+    }
+}
+
+#endif
+
+#endif
