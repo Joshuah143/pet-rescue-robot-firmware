@@ -50,7 +50,10 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .extended_shoulder_angle = 90.0f,
     .extended_elbow_angle = 90.0f,
     .sweep_speed = 2.0f,
-    .game_start_request = false};
+    .game_start_request = false,
+    .shooter_on = false,
+    .return_speed = 0.6f,
+    .off_line_magnitude = 0.4f};
 
 static SemaphoreHandle_t params_mutex = NULL;
 
@@ -149,6 +152,23 @@ static void process_json_message(const char *json_str) {
             if ((item = cJSON_GetObjectItem(root, "v_white_mv_sensor2")) != NULL &&
                 cJSON_IsNumber(item)) {
                 control_params.v_white_mv_sensor2 = (uint16_t)item->valueint;
+            }
+            
+            // Shooter control
+            if ((item = cJSON_GetObjectItem(root, "shooter_on")) != NULL) {
+                if (cJSON_IsBool(item)) {
+                    control_params.shooter_on = cJSON_IsTrue(item);
+                } else if (cJSON_IsNumber(item)) {
+                    control_params.shooter_on = (item->valueint != 0);
+                }
+            }
+            
+            // Line following parameters
+            if ((item = cJSON_GetObjectItem(root, "return_speed")) != NULL && cJSON_IsNumber(item)) {
+                control_params.return_speed = (float)item->valuedouble;
+            }
+            if ((item = cJSON_GetObjectItem(root, "off_line_magnitude")) != NULL && cJSON_IsNumber(item)) {
+                control_params.off_line_magnitude = (float)item->valuedouble;
             }
 
             xSemaphoreGive(params_mutex);

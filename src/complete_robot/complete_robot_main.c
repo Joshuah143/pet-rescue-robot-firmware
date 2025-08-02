@@ -165,6 +165,16 @@ static float motor_right_speed = 0.0f;
 
 static EventGroupHandle_t master_event_group = NULL;
 
+// Shooter config
+static shooter_handle_t shooter;
+static shooter_config_t shooter_config = {
+    .gpio_num = GPIO_NUM_13,
+    .channel = LEDC_CHANNEL_7,
+    .timer = LEDC_TIMER_1,
+    .frequency = 1000,
+    .duty_cycle_percent = 100
+};
+
 void IRAM_ATTR game_start_isr_handler(void *arg) {
     BaseType_t xHigherPriorityTaskWoken = pdTRUE; // we want to wake up the task immediately
     xEventGroupSetBitsFromISR(master_event_group, GAME_START_PRESSED, &xHigherPriorityTaskWoken);
@@ -243,6 +253,13 @@ noreturn void control_params_task(void *pvParameters) {
                 // Set the game start event bit
                 xEventGroupSetBits(master_event_group, GAME_START_PRESSED);
                 params->game_start_request = false; // Clear the flag
+            }
+            
+            // Check for shooter control
+            if (params->shooter_on) {
+                shooter_on(&shooter);
+            } else {
+                shooter_off(&shooter);
             }
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
@@ -338,6 +355,9 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "x_position", x_pos);
         cJSON_AddNumberToObject(telemetry, "y_position", y_pos);
         cJSON_AddNumberToObject(telemetry, "theta_angle", theta_angle);
+        
+        // Shooter state
+        cJSON_AddBoolToObject(telemetry, "shooter_on", shooter_is_on(&shooter));
 
         cJSON_AddItemToObject(root, "telemetry", telemetry);
 
@@ -460,6 +480,9 @@ void app_main(void) {
     };
     pid_init(&drive_pid, &pid_cfg);
 
+    // Get serial control params pointer for configurable values
+    serial_control_params_t *serial_params = serial_protocol_get_control_params();
+    
     drive_sys_params_t drive_sys_params = {
         .pid_controller = &drive_pid,
         .motors = &drive_motors,
@@ -469,7 +492,9 @@ void app_main(void) {
         .ir1 = left_line_follow_ir, // left
         .ir2 = right_line_follow_ir, // right
         .right_detection_ir = right_detection_ir,
-        .left_detection_ir = left_detection_ir};
+        .left_detection_ir = left_detection_ir,
+        .return_speed = &serial_params->return_speed,
+        .off_line_magnitude = &serial_params->off_line_magnitude};
 
     /* <---------> Initialize arm servos <---------> */
 
@@ -511,6 +536,14 @@ void app_main(void) {
     esp_err_t arm_ik_ret = arm_ik_init(&arm_ik_config);
     if (arm_ik_ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to initialize arm ik control: %s", esp_err_to_name(arm_ik_ret));
+    }
+
+    /* <---------> Initialize shooter <---------> */
+
+    ESP_LOGI(TAG, "Initializing shooter...");
+    esp_err_t shooter_ret = shooter_init(&shooter_config, &shooter);
+    if (shooter_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize shooter: %s", esp_err_to_name(shooter_ret));
     }
 
 #if !USE_MANUAL_DRIVE

@@ -19,6 +19,8 @@ typedef struct {
     ir_sensor_t left_detection_ir;
     ir_sensor_t right_detection_ir;
     SemaphoreHandle_t speed_mutex;
+    float *return_speed;        // Speed for turning back to line when lost
+    float *off_line_magnitude;  // Forward speed when off line
 } drive_sys_params_t;
 
 typedef enum {
