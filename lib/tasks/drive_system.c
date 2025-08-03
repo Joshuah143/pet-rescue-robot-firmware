@@ -16,7 +16,8 @@ const float MID = 2200; // some value above ground noise for both sensors
 static const char *TAG = "drive_system";
 
 static drive_sys_params_t drive_params;
-static line_follow_state_t state;
+volatile static line_follow_state_t state;
+volatile static on_line_state_t on_line;
 
 TaskHandle_t line_following_task_handle;
 
@@ -40,6 +41,7 @@ noreturn static void line_following_task(void *pvParameters) {
 
     // Initialize line following state ON_LINE_STATE -- arbitrary since will always start on the line
     state = LEFT_LINE_STATE;
+    on_line = LEFT_LINE_STATE;
 
     while (1) {
         // Update magnitude
@@ -65,6 +67,7 @@ noreturn static void line_following_task(void *pvParameters) {
 
         // 0) both sensors see floor
         if (ir1_mv <= MID && ir2_mv <= MID) {
+            on_line = OFF_LINE_STATE;
             if (state == LEFT_LINE_STATE) { // last saw tape left
                 magnitude = *drive_params.off_line_magnitude;
                 direction = -*drive_params.return_speed; // spin right
@@ -73,10 +76,11 @@ noreturn static void line_following_task(void *pvParameters) {
                 direction = *drive_params.return_speed; // spin left
             }
         } else { // at least one sees the line
+            on_line = ON_LINE_STATE;
             if (line_position >= 0) {
-                state = LEFT_LINE_STATE; // left sensor sees tape
+                state = LEFT_LINE_STATE;
             } else {
-                state = RIGHT_LINE_STATE; // right sensor sees tape
+                state = RIGHT_LINE_STATE;
             }
         }
 
@@ -151,6 +155,10 @@ float drive_system_get_magnitude(void) {
 
 line_follow_state_t get_line_state(void) {
     return state;
+}
+
+on_line_state_t get_on_line_state(void) {
+    return on_line;
 }
 
 void set_drive_speed(const float speed) {

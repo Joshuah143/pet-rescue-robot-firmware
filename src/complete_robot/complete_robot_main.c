@@ -28,7 +28,7 @@
 #include "shooter.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_complete_robot";
 
@@ -319,11 +319,18 @@ noreturn void telemetry_task(void *pvParameters) {
         // Add drive loop counter to see if task is running
 #if !USE_MANUAL_DRIVE
         const line_follow_state_t state = get_line_state();
+        const on_line_state_t on_line_state = get_on_line_state();
         
         cJSON_AddStringToObject(telemetry, "line_follow_state",
             state == LEFT_LINE_STATE ? "LEFT_LINE" :
             state == RIGHT_LINE_STATE ? "RIGHT_LINE" :
             "ERROR");
+
+        cJSON_AddStringToObject(telemetry, "line_status",
+            on_line_state == ON_LINE_STATE ? "ON_LINE" :
+            on_line_state == OFF_LINE_STATE ? "OFF_LINE" :
+            "ERROR");
+
 
 #else
         cJSON_AddNumberToObject(telemetry, "drive_loop_counter", -1);  // -1 indicates manual mode
@@ -578,6 +585,9 @@ void app_main(void) {
 noreturn void auto_control_task(void *pvParameters) {
     // init robot on boot
     // this is algo init NOT sensor init, for example, homing the arm, setting initial PID values, NOT setting up IR sensors
+
+    set_drive_speed(0.0f);
+
     while (1) {
         // wait till the start button is clicked
         xEventGroupWaitBits(master_event_group,
@@ -585,10 +595,25 @@ noreturn void auto_control_task(void *pvParameters) {
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
+
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
+
         ESP_LOGI(TAG, "Auto control task started");
 
         set_drive_speed(0.5f); // drive to door
-        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        ESP_LOGE(TAG, "WALL HIT!");
+
+        // Clear game start as debounce
+
+        xEventGroupClearBits(master_event_group, GAME_START_PRESSED);
+
         set_drive_speed(0.0f);
 
         arm_direct_set_all(180, 90, 90, 180); // move arm to door height
@@ -598,8 +623,8 @@ noreturn void auto_control_task(void *pvParameters) {
         sweep_for_pet(
             &left_detection_ir,
             &right_detection_ir,
-            180.0f,
-            138.0f,
+            -180.0f,
+            -138.0f,
             33.0f,
             154.0f,
             5.0f,
@@ -608,14 +633,12 @@ noreturn void auto_control_task(void *pvParameters) {
             2500.0f
         );
 
+        set_drive_speed(0.0f);
+
 
         // // wait for wall IR to go high, then wait for it to go low
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_HIGH,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
+
+
         // xEventGroupWaitBits(master_event_group,
         //     WALL_IR_STATE_LOW,
         //     pdTRUE,

@@ -28,6 +28,11 @@ typedef enum {
     RIGHT_LINE_STATE,
 } line_follow_state_t;
 
+typedef enum {
+    ON_LINE_STATE,
+    OFF_LINE_STATE,
+} on_line_state_t;
+
 // Initialize the drive system for line following
 // Parameters:
 //   pid_controller - PID controller for direction control (Kd will be set to 0)
@@ -52,5 +57,6 @@ line_follow_state_t get_line_state(void);
 
 void set_drive_speed(float speed);
 
+on_line_state_t get_on_line_state(void);
 
 #endif // DRIVE_SYSTEM_H
