@@ -89,8 +89,8 @@ static ir_sensor_t basket_detection_ir = {.name = "basket detection",
     .analog_ch = ADC_CHANNEL_6,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
-    .mag_1kHz = 0,
-    .mag_10kHz = 0};
+    .v_black_mv = 2500,
+    .v_white_mv = 100};
 
 /* <---> Arm servo configs <---> */
 // Base on GPIO 14
@@ -262,6 +262,17 @@ noreturn void control_params_task(void *pvParameters) {
             } else {
                 shooter_off(&shooter);
             }
+            
+            // Example: Start basket detection when needed
+            // This would typically be triggered by a button or game state
+            // if (params->basket_detection_request) {
+            //     basket_detection_start();
+            //     params->basket_detection_request = false;
+            // }
+            // if (params->basket_detection_stop_request) {
+            //     basket_detection_stop();
+            //     params->basket_detection_stop_request = false;
+            // }
 #endif
             vTaskDelay(pdMS_TO_TICKS(100)); // Update every 100ms
         }
@@ -311,7 +322,9 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "wall_ir_mv", wall_ir_sensor.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "basket_detection_1kHz_mag", basket_detection_ir.mag_1kHz);
+        // basket_detection_ir is only read by basket_detection_task
+        cJSON_AddNumberToObject(telemetry, "basket_detection_1kHz_mag",  basket_detection_get_1khz_magnitude());
+        cJSON_AddNumberToObject(telemetry, "basket_detection_10kHz_mag", basket_detection_get_10khz_magnitude());
 
         EventBits_t event_bits = xEventGroupGetBits(master_event_group);
         cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
@@ -424,7 +437,7 @@ void app_main(void) {
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
     ir_sensor_init(&wall_ir_sensor);
-    ir_sensor_init(&basket_detection_ir);
+    ir_sensor_init(&basket_detection_ir); // Initialize normally like other sensors
     
     // Start wall detection task
     wall_detection_task_start(&wall_ir_sensor, master_event_group);
@@ -556,10 +569,11 @@ void app_main(void) {
     }
 #endif
 
-    // Basket detector task
-    // xTaskCreatePinnedToCore(basket_detection_task, "basket_detection",
-    //                         4096, &basket_detection_ir,
-    //                         5, NULL, APP_CPU_NUM);
+    // Initialize basket detector (but don't start it yet)
+    esp_err_t basket_ret = basket_detection_init(&basket_detection_ir);
+    if (basket_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize basket detection: %s", esp_err_to_name(basket_ret));
+    }
 
     // Create control and telemetry tasks for serial communication
     xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
