@@ -26,9 +26,10 @@
 #include "wall_detection.h"
 #include "basket_detection.h"
 #include "shooter.h"
+#include "basket_aiming.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 1
+#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_complete_robot";
 
@@ -607,6 +608,13 @@ noreturn void auto_control_task(void *pvParameters) {
             10.0f,
             2500.0f
         );
+
+        basket_aim_state_t state = basket_aim_at_target(
+             &h_bridge,      // H-bridge handle
+             &basket_ir,     // IR sensor
+             0.5f,           // Speed when locked on target
+             1               // Search direction (1=right, -1=left)
+         );
 
 
         // // wait for wall IR to go high, then wait for it to go low
