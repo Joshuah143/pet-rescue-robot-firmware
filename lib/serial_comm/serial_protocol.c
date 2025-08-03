@@ -50,10 +50,11 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .extended_shoulder_angle = 90.0f,
     .extended_elbow_angle = 90.0f,
     .sweep_speed = 2.0f,
+    .detection_voltage_mv = 2000.0f,
     .game_start_request = false,
     .shooter_on = false,
-    .return_speed = 0.4f,
-    .off_line_magnitude = 0.4f};
+    .return_speed = 0.15f,
+    .off_line_magnitude = 0.3f};
 
 static SemaphoreHandle_t params_mutex = NULL;
 
@@ -208,13 +209,14 @@ static void process_json_message(const char *json_str) {
             control_params.sweep_request = true;
             
             // Extract sweep parameters
-            cJSON *start_angle = cJSON_GetObjectItemCaseSensitive(root, "start_angle");
-            cJSON *end_angle = cJSON_GetObjectItemCaseSensitive(root, "end_angle");
+            cJSON *start_angle = cJSON_GetObjectItemCaseSensitive(root, "start_base_angle");
+            cJSON *end_angle = cJSON_GetObjectItemCaseSensitive(root, "end_base_angle");
             cJSON *init_shoulder_angle = cJSON_GetObjectItemCaseSensitive(root, "init_shoulder_angle");
             cJSON *init_elbow_angle = cJSON_GetObjectItemCaseSensitive(root, "init_elbow_angle");
             cJSON *extended_shoulder_angle = cJSON_GetObjectItemCaseSensitive(root, "extended_shoulder_angle");
             cJSON *extended_elbow_angle = cJSON_GetObjectItemCaseSensitive(root, "extended_elbow_angle");
             cJSON *sweep_speed = cJSON_GetObjectItemCaseSensitive(root, "sweep_speed");
+            cJSON *detection_voltage = cJSON_GetObjectItemCaseSensitive(root, "detection_voltage_mv");
             
             if (cJSON_IsNumber(start_angle)) {
                 control_params.start_base_angle = start_angle->valuedouble;
@@ -236,6 +238,9 @@ static void process_json_message(const char *json_str) {
             }
             if (cJSON_IsNumber(sweep_speed)) {
                 control_params.sweep_speed = sweep_speed->valuedouble;
+            }
+            if (cJSON_IsNumber(detection_voltage)) {
+                control_params.detection_voltage_mv = detection_voltage->valuedouble;
             }
             
             xSemaphoreGive(params_mutex);

@@ -15,9 +15,6 @@ static const char *TAG = "sweep";
 
 #define SWEEP_OFFSET_DEG 10
 
-#define EXTEND_SHOULDER_DEG 45
-#define DETECTION_THRESH_MV 100
-
 esp_err_t sweep_for_pet(
     ir_sensor_t *ir1,
     ir_sensor_t *ir2,
@@ -27,17 +24,15 @@ esp_err_t sweep_for_pet(
     const float init_elbow_angle, // TODO; tune and make define?
     const float extended_shoulder_angle, // TODO; tune and make define?
     const float extended_elbow_angle, // TODO; tune and make define?
-    const float sweep_step_size
+    const float sweep_step_size,
+    const float detection_voltage_mv
 ) {
     // Error check
     if (!ir1 || !ir2) {
         ESP_LOGE(TAG, "Invalid IR sensor handle(s)");
         return ESP_ERR_INVALID_ARG;
     }
-    if (start_base_angle >= end_base_angle) {
-        ESP_LOGE(TAG, "Bad angle range: %.1f ≥ %.1f", start_base_angle, end_base_angle);
-        return ESP_ERR_INVALID_ARG;
-    }
+
     // Init constants
     esp_err_t ret;
     bool seen_ir1 = false;
@@ -58,55 +53,64 @@ esp_err_t sweep_for_pet(
     vTaskDelay(pdMS_TO_TICKS(1000));
 
     /* <-----> 2) Sweep <-----> */
-    for (float angle = start_base_angle; angle <= end_base_angle; angle += step_size) {
+    // Compute a signed step so that we move toward end_base_angle
+float signed_step = (end_base_angle >= start_base_angle)
+                       ?  fabsf(step_size)   // sweep upwards
+                       : -fabsf(step_size);  // sweep downwards
+
+    // Loop until we've stepped past the end in the correct direction
+    for (float angle = start_base_angle;
+         (signed_step > 0.0f ? angle <= end_base_angle : angle >= end_base_angle);
+         angle += signed_step)
+    {
+        ESP_LOGE(TAG, "Sweeping to angle: %.1f°", angle);
         ret = arm_direct_set_base(angle);
         if (ret != ESP_OK) return ret;
         vTaskDelay(pdMS_TO_TICKS(100));
+
         // Read and log IR
         ir_sensor_read(ir1);
         ir_sensor_read(ir2);
-        uint16_t v1 = ir_sensor_get_mv(ir1), 
-                 v2 = ir_sensor_get_mv(ir2);
+        const uint16_t v1 = ir_sensor_get_mv(ir1);
+        const uint16_t v2 = ir_sensor_get_mv(ir2);
         ESP_LOGD(TAG, "θ=%.1f  IR1=%d mV  IR2=%d mV", angle, v1, v2);
+
         // IR trigger logic
-        if (!seen_ir1 && v1 < DETECTION_THRESH_MV) {
+        if ((float)v1 < detection_voltage_mv) {
             seen_ir1 = true;
             ESP_LOGI(TAG, "IR1 saw low at %.1f°", angle);
         }
-        if (!seen_ir2 && v2 < DETECTION_THRESH_MV) {
+        if ((float)v2 < detection_voltage_mv) {
             seen_ir2 = true;
             ESP_LOGI(TAG, "IR2 saw low at %.1f°", angle);
         }
-        // IR detection logic
-        if (seen_ir1 && seen_ir2) {
+
+        // If both sensors have triggered, grab and retract
+        if (seen_ir1 || seen_ir2) {
             ESP_LOGI(TAG, "Both IRs detected — stopping sweep");
 
-            /* <-----> 3) Re-center & Grab <-----> */
+            /* 3) Re-center & Grab */
+            float center_angle = angle - SWEEP_OFFSET_DEG;
             // Center arm
-            ret = arm_direct_set_base(angle - SWEEP_OFFSET_DEG);
-            if (ret != ESP_OK) return ret;
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            // Extend arm
-            ret = arm_direct_set_all(
-                angle - SWEEP_OFFSET_DEG, 
-                extended_shoulder_angle,
-                extended_elbow_angle, 
-                180.0f); // Fully open grippers
-            if (ret != ESP_OK) return ret;
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            // Close grippers
-            ret = arm_direct_set_gripper(0.0f); // Fully closed grippers
+            ret = arm_direct_set_base(center_angle);
             if (ret != ESP_OK) return ret;
             vTaskDelay(pdMS_TO_TICKS(1000));
 
-            /* <-----> 4) Retract to Safe Position <-----> */
+            // Extend arm
             ret = arm_direct_set_all(
-                angle - SWEEP_OFFSET_DEG, 
-                init_shoulder_angle,
-                init_elbow_angle, 
-                0.0f); // Fully closed grippers
+                center_angle,
+                extended_shoulder_angle,
+                extended_elbow_angle,
+                180.0f   // Fully open grippers
+            );
             if (ret != ESP_OK) return ret;
             vTaskDelay(pdMS_TO_TICKS(1000));
+
+            // Close grippers
+            ret = arm_direct_set_gripper(0.0f); // Fully closed
+            if (ret != ESP_OK) return ret;
+            vTaskDelay(pdMS_TO_TICKS(1000));
+
             break;
         }
     }
