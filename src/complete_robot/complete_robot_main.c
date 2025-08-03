@@ -182,6 +182,9 @@ void IRAM_ATTR game_start_isr_handler(void *arg) {
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
+// Automatic control task function prototype
+noreturn void auto_control_task(void *pvParameters);
+
 // Wall IR ISR handler removed - now using ADC task
 
 // Task to update control parameters from Serial
@@ -476,8 +479,8 @@ void app_main(void) {
         .Kp = 0.0002f,
         .Ki = 0.0f,
         .Kd = 0.0002f,
-        .out_min = -0.6f, // Limit turn rate
-        .out_max = 0.6f // Limit turn rate
+        .out_min = -1.0f, // Limit turn rate
+        .out_max = 1.0f // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
 
@@ -554,6 +557,7 @@ void app_main(void) {
     } else {
         ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
     }
+    xTaskCreate(auto_control_task, "automatic_control_task", 4096, NULL, 5, NULL); // Create automatic control task
 #endif
 
     // Basket detector task
@@ -561,9 +565,8 @@ void app_main(void) {
     //                         4096, &basket_detection_ir,
     //                         5, NULL, APP_CPU_NUM);
 
-    // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
-    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL); // Create control task
+    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL); // Create telem task
 
     ESP_LOGI(TAG, "Starting control loop");
 }
@@ -581,26 +584,40 @@ noreturn void auto_control_task(void *pvParameters) {
             pdFALSE,
             portMAX_DELAY);
         ESP_LOGI(TAG, "Auto control task started");
-
-        set_drive_speed(0.5f); // drive to door
-
-        // // wait for wall IR to go high, then wait for it to go low
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_HIGH,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
-        // // stop after wall is cleared
-        // set_drive_speed(0.0f);
-        //
-        // // TODO: LIFT PET AND CONTINUE TO WINDOW
+        
+        set_drive_speed(0.4f); // Drive to door
+        // wait for wall IR to go high, then wait for it to go low
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_HIGH,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        set_drive_speed(0.0f); // Stop after wall is cleared
+        vTaskDelay(pdMS_TO_TICKS(5000)); // Wait for a bit
+        set_drive_speed(0.4f); // Drive to window
+        // Wait for wall IR to go high, low, then high again
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_HIGH,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_HIGH,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        set_drive_speed(0.0f); // Stop
+        vTaskDelay(pdMS_TO_TICKS(5000)); // Wait for a bit
     }
 }
 
