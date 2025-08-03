@@ -32,6 +32,9 @@
 
 const char *TAG = "main_complete_robot";
 
+// auto control task function prototype
+noreturn void auto_control_task(void *pvParameters);
+
 #define GAME_START_PRESSED	( 1 << 0 )
 #define WALL_IR_STATE_LOW	( 1 << 1 )
 #define WALL_IR_STATE_HIGH ( 1 << 2 )
@@ -152,7 +155,7 @@ arm_ik_config_t arm_ik_config = {
     .elbow_offset = 0.0f};
 
 // const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin - Now using ADC
-const gpio_num_t GAME_START_PIN = GPIO_NUM_37; // Game start button pin
+const gpio_num_t GAME_START_PIN = GPIO_NUM_21; // Game start button pin
 
 // Static control parameters
 static PID drive_pid;
@@ -182,9 +185,6 @@ void IRAM_ATTR game_start_isr_handler(void *arg) {
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
-// Automatic control task function prototype
-noreturn void auto_control_task(void *pvParameters);
-
 // Wall IR ISR handler removed - now using ADC task
 
 // Task to update control parameters from Serial
@@ -192,14 +192,11 @@ noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
-#if !USE_MANUAL_DRIVE
-            // Only call set_drive_speed in autonomous mode when drive system is initialized
-            set_drive_speed(params->magnitude);
-#else
+#if USE_MANUAL_DRIVE
             // In manual mode, update the local variable directly
-            drive_magnitude = params->magnitude;
+            
 #endif
-
+            drive_magnitude = params->magnitude;
             drive_pid.Kp = params->drive_kp;
             drive_pid.Ki = params->drive_ki;
             drive_pid.Kd = params->drive_kd;
@@ -239,7 +236,8 @@ noreturn void control_params_task(void *pvParameters) {
                     params->init_elbow_angle,
                     params->extended_shoulder_angle,
                     params->extended_elbow_angle,
-                    params->sweep_speed
+                    params->sweep_speed,
+                    params->detection_voltage_mv
                 );
                 
                 if (sweep_ret == ESP_OK) {
@@ -485,8 +483,9 @@ void app_main(void) {
     pid_init(&drive_pid, &pid_cfg);
 
     // Get serial control params pointer for configurable values
-    serial_control_params_t *serial_params = serial_protocol_get_control_params();
     
+    serial_control_params_t *serial_params = serial_protocol_get_control_params();
+
     drive_sys_params_t drive_sys_params = {
         .pid_controller = &drive_pid,
         .motors = &drive_motors,
@@ -499,6 +498,8 @@ void app_main(void) {
         .left_detection_ir = left_detection_ir,
         .return_speed = &serial_params->return_speed,
         .off_line_magnitude = &serial_params->off_line_magnitude};
+
+    
 
     /* <---------> Initialize arm servos <---------> */
 
@@ -584,40 +585,45 @@ noreturn void auto_control_task(void *pvParameters) {
             pdFALSE,
             portMAX_DELAY);
         ESP_LOGI(TAG, "Auto control task started");
+        set_drive_speed(0.5f); // drive to door
+
+         // wait for wall IR to go high, then wait for it to go low
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_HIGH,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
         
-        set_drive_speed(0.4f); // Drive to door
-        // wait for wall IR to go high, then wait for it to go low
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_HIGH,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
         xEventGroupWaitBits(master_event_group,
             WALL_IR_STATE_LOW,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
-        set_drive_speed(0.0f); // Stop after wall is cleared
-        vTaskDelay(pdMS_TO_TICKS(5000)); // Wait for a bit
-        set_drive_speed(0.4f); // Drive to window
-        // Wait for wall IR to go high, low, then high again
+        
         xEventGroupWaitBits(master_event_group,
             WALL_IR_STATE_HIGH,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_LOW,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
-        xEventGroupWaitBits(master_event_group,
-            WALL_IR_STATE_HIGH,
-            pdTRUE,
-            pdFALSE,
-            portMAX_DELAY);
-        set_drive_speed(0.0f); // Stop
-        vTaskDelay(pdMS_TO_TICKS(5000)); // Wait for a bit
+        // stop after wall is cleared
+        set_drive_speed(0.0f);
+
+        // arm_direct_set_all(180, 90, 90, 180); // move arm to door height (already happens in arm init)
+
+        // sweep_for_pet(
+        //     &left_detection_ir,
+        //     &right_detection_ir,
+        //     180.0f,
+        //     138.0f,
+        //     33.0f,
+        //     154.0f,
+        //     5.0f,
+        //     90.0f,
+        //     10.0f,
+        //     2500.0f
+        // );
+    
+        // TODO: LIFT PET AND CONTINUE TO WINDOW
     }
 }
 

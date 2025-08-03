@@ -105,7 +105,7 @@ static void base_pid_task(void *arg) {
 // Initialize uart
 void uart_rx_init(void) {
     // Configure UART
-    const uart_config_t cfg = {
+    const uart_config_t uart_cfg = {
         .baud_rate  = UART_BAUD,
         .data_bits  = UART_DATA_8_BITS,
         .parity     = UART_PARITY_DISABLE,
@@ -114,19 +114,19 @@ void uart_rx_init(void) {
         .source_clk = UART_SCLK_APB,
     };
     uart_driver_install(UART_NUM, 2048, 0, 0, NULL, 0);
-    uart_param_config (UART_NUM, &cfg);
+    uart_param_config (UART_NUM, &uart_cfg);
     uart_set_pin      (UART_NUM, UART_TX_PIN, UART_RX_PIN,
                        UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
 
     // Initialize PID
-    const PID_Config cfg = {
+    const PID_Config pid_cfg = {
         .Kp = 0.80f, // start here, tune later
         .Ki = 0.02f,
         .Kd = 0.10f,
         .out_min = -100, // allow +/-100 px in correction
         .out_max =  100,
     };
-    pid_init(&base_pid, &cfg);
+    pid_init(&base_pid, &pid_cfg);
     // Create a queue for the centroid errors
     err_q = xQueueCreate(1, sizeof(centroid_err_t)); // size 1 -> latest wins
 

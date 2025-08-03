@@ -33,6 +33,7 @@ esp_err_t sweep_for_pet(ir_sensor_t *ir1, ir_sensor_t *ir2,
                         float init_elbow_angle,
                         float extended_shoulder_angle,
                         float extended_elbow_angle,
-                        float sweep_step_size);
+                        float sweep_step_size,
+                        float detection_voltage_mv);
 
 #endif //SWEEP_H

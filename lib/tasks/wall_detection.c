@@ -2,8 +2,11 @@
 #include "esp_log.h"
 #include "freertos/task.h"
 
-#define WALL_DETECTION_THRESHOLD_MV 1500
-#define WALL_DETECTION_TASK_DELAY_MS 50
+// Wall detection thresholds 
+#define WALL_DETECTION_THRESHOLD_MV 2500
+#define NO_WALL_DETECTION_THRESHOLD_MV 2750
+
+#define WALL_DETECTION_TASK_DELAY_MS 10
 #define WALL_IR_STATE_LOW  (1 << 1)
 #define WALL_IR_STATE_HIGH (1 << 2)
 
@@ -19,14 +22,14 @@ static void wall_detection_task(void *pvParameters) {
         ir_sensor_read(wall_ir);
         uint16_t current_mv = ir_sensor_get_mv(wall_ir);
         
-        if (current_mv < WALL_DETECTION_THRESHOLD_MV) {
-            xEventGroupClearBits(event_group_handle, WALL_IR_STATE_HIGH);
-            xEventGroupSetBits(event_group_handle, WALL_IR_STATE_LOW);
-            ESP_LOGD(TAG, "Wall not detected - voltage: %d mV", current_mv);
-        } else {
+        if (current_mv < WALL_DETECTION_THRESHOLD_MV) { // Hysterisis on the wall detections
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_LOW);
             xEventGroupSetBits(event_group_handle, WALL_IR_STATE_HIGH);
             ESP_LOGD(TAG, "Wall detected - voltage: %d mV", current_mv);
+        } else if (current_mv > NO_WALL_DETECTION_THRESHOLD_MV){
+            xEventGroupClearBits(event_group_handle, WALL_IR_STATE_HIGH);
+            xEventGroupSetBits(event_group_handle, WALL_IR_STATE_LOW);
+            ESP_LOGD(TAG, "Wall not detected - voltage: %d mV", current_mv);
         }
         
         vTaskDelay(pdMS_TO_TICKS(WALL_DETECTION_TASK_DELAY_MS));
