@@ -178,7 +178,7 @@ class RobotControlGUI:
         
         # Sweep start angle
         ttk.Label(control_frame, text="Start Base Angle:").grid(row=10, column=0, sticky="w")
-        self.start_base_angle_var = tk.DoubleVar(value=0.0)
+        self.start_base_angle_var = tk.DoubleVar(value=180.0)
         self.start_base_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.start_base_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
         self.start_base_angle_scale.grid(row=10, column=1, padx=5)
@@ -187,7 +187,7 @@ class RobotControlGUI:
         
         # Sweep end angle
         ttk.Label(control_frame, text="End Base Angle:").grid(row=11, column=0, sticky="w")
-        self.end_base_angle_var = tk.DoubleVar(value=0.0)
+        self.end_base_angle_var = tk.DoubleVar(value=138.0)
         self.end_base_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.end_base_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
         self.end_base_angle_scale.grid(row=11, column=1, padx=5)
@@ -196,7 +196,7 @@ class RobotControlGUI:
         
         # Sweep shoulder init angle
         ttk.Label(control_frame, text="Initial Shoulder Angle:").grid(row=12, column=0, sticky="w")
-        self.init_shoulder_angle_var = tk.DoubleVar(value=90.0)
+        self.init_shoulder_angle_var = tk.DoubleVar(value=33.0)
         self.init_shoulder_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.init_shoulder_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
         self.init_shoulder_angle_scale.grid(row=12, column=1, padx=5)
@@ -205,7 +205,7 @@ class RobotControlGUI:
 
         # Sweep elbow init angle
         ttk.Label(control_frame, text="Initial Elbow Angle:").grid(row=13, column=0, sticky="w")
-        self.init_elbow_angle_var = tk.DoubleVar(value=90.0)
+        self.init_elbow_angle_var = tk.DoubleVar(value=154.0)
         self.init_elbow_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.init_elbow_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
         self.init_elbow_angle_scale.grid(row=13, column=1, padx=5)
@@ -214,7 +214,7 @@ class RobotControlGUI:
 
         # Sweep shoulder extended angle
         ttk.Label(control_frame, text="Extended Shoulder Angle:").grid(row=14, column=0, sticky="w")
-        self.extended_shoulder_angle_var = tk.DoubleVar(value=90.0)
+        self.extended_shoulder_angle_var = tk.DoubleVar(value=5.0)
         self.extended_shoulder_angle_scale = ttk.Scale(control_frame, from_=0, to=180, variable=self.extended_shoulder_angle_var,
                                     command=self.on_sweep_param_change, orient="horizontal", length=200)
         self.extended_shoulder_angle_scale.grid(row=14, column=1, padx=5)
@@ -239,26 +239,35 @@ class RobotControlGUI:
         self.sweep_speed_label = ttk.Label(control_frame, text="2.0°/step")
         self.sweep_speed_label.grid(row=16, column=2)
         
+        # Detection voltage threshold
+        ttk.Label(control_frame, text="Detection Voltage:").grid(row=17, column=0, sticky="w")
+        self.detection_voltage_var = tk.DoubleVar(value=2000.0)
+        self.detection_voltage_scale = ttk.Scale(control_frame, from_=0, to=3300, variable=self.detection_voltage_var,
+                                    command=self.on_sweep_param_change, orient="horizontal", length=200)
+        self.detection_voltage_scale.grid(row=17, column=1, padx=5)
+        self.detection_voltage_label = ttk.Label(control_frame, text="2000 mV")
+        self.detection_voltage_label.grid(row=17, column=2)
+        
         # Line Following Parameters section
-        ttk.Label(control_frame, text="--- Line Following ---", font=("Arial", 10, "bold")).grid(row=17, column=0, columnspan=3, pady=(10, 5))
+        ttk.Label(control_frame, text="--- Line Following ---", font=("Arial", 10, "bold")).grid(row=18, column=0, columnspan=3, pady=(10, 5))
         
         # Return speed
-        ttk.Label(control_frame, text="Return Speed:").grid(row=18, column=0, sticky="w")
+        ttk.Label(control_frame, text="Return Speed:").grid(row=19, column=0, sticky="w")
         self.return_speed_var = tk.DoubleVar(value=0.6)
         self.return_speed_scale = ttk.Scale(control_frame, from_=0.0, to=1.0, variable=self.return_speed_var,
                                     command=self.on_line_follow_change, orient="horizontal", length=200)
-        self.return_speed_scale.grid(row=18, column=1, padx=5)
+        self.return_speed_scale.grid(row=19, column=1, padx=5)
         self.return_speed_label = ttk.Label(control_frame, text="0.6")
-        self.return_speed_label.grid(row=18, column=2)
+        self.return_speed_label.grid(row=19, column=2)
         
         # Off-line magnitude
-        ttk.Label(control_frame, text="Off-Line Magnitude:").grid(row=19, column=0, sticky="w")
+        ttk.Label(control_frame, text="Off-Line Magnitude:").grid(row=20, column=0, sticky="w")
         self.off_line_magnitude_var = tk.DoubleVar(value=0.4)
         self.off_line_magnitude_scale = ttk.Scale(control_frame, from_=0.0, to=1.0, variable=self.off_line_magnitude_var,
                                     command=self.on_line_follow_change, orient="horizontal", length=200)
-        self.off_line_magnitude_scale.grid(row=19, column=1, padx=5)
+        self.off_line_magnitude_scale.grid(row=20, column=1, padx=5)
         self.off_line_magnitude_label = ttk.Label(control_frame, text="0.4")
-        self.off_line_magnitude_label.grid(row=19, column=2)
+        self.off_line_magnitude_label.grid(row=20, column=2)
         
         # Shooter control section
         ttk.Label(control_frame, text="--- Shooter Control ---", font=("Arial", 10, "bold")).grid(row=28, column=0, columnspan=3, pady=(10, 5))
@@ -568,6 +577,7 @@ class RobotControlGUI:
         self.extended_shoulder_angle_label.config(text=f"{self.extended_shoulder_angle_var.get():.1f}°")
         self.extended_elbow_angle_label.config(text=f"{self.extended_elbow_angle_var.get():.1f}°")
         self.sweep_speed_label.config(text=f"{self.sweep_speed_var.get():.1f}°/step")
+        self.detection_voltage_label.config(text=f"{self.detection_voltage_var.get():.0f} mV")
     
     def on_line_follow_change(self, value):
         """Handle line following parameter changes"""
@@ -647,7 +657,8 @@ class RobotControlGUI:
             "init_elbow_angle": self.init_elbow_angle_var.get(),
             "extended_shoulder_angle": self.extended_shoulder_angle_var.get(),
             "extended_elbow_angle": self.extended_elbow_angle_var.get(),
-            "sweep_speed": self.sweep_speed_var.get()
+            "sweep_speed": self.sweep_speed_var.get(),
+            "detection_voltage_mv": self.detection_voltage_var.get()
         }
         
         self.send_message(msg)

@@ -41,6 +41,7 @@ typedef struct {
     float extended_shoulder_angle;
     float extended_elbow_angle;
     float sweep_speed;
+    float detection_voltage_mv;  // Detection voltage threshold in mV
     bool game_start_request;
     bool shooter_on;           // Shooter on/off control
     float return_speed;        // Speed for turning back to line when lost (0-1)
