@@ -28,9 +28,11 @@
 #include "shooter.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 0
+#define USE_MANUAL_DRIVE 1
 
 const char *TAG = "main_complete_robot";
+
+void auto_control_task(void *pvParameters);
 
 #define GAME_START_PRESSED	( 1 << 0 )
 #define WALL_IR_STATE_LOW	( 1 << 1 )
@@ -152,7 +154,7 @@ arm_ik_config_t arm_ik_config = {
     .elbow_offset = 0.0f};
 
 // const gpio_num_t WALL_DETECT_PIN = GPIO_NUM_38; // Wall detection IR pin - Now using ADC
-const gpio_num_t GAME_START_PIN = GPIO_NUM_37; // Game start button pin
+const gpio_num_t GAME_START_PIN = GPIO_NUM_21; // Game start button pin
 
 // Static control parameters
 static PID drive_pid;
@@ -189,10 +191,7 @@ noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
-#if !USE_MANUAL_DRIVE
-            // Only call set_drive_speed in autonomous mode when drive system is initialized
-            set_drive_speed(params->magnitude);
-#else
+#if USE_MANUAL_DRIVE
             // In manual mode, update the local variable directly
             drive_magnitude = params->magnitude;
 #endif
@@ -236,7 +235,8 @@ noreturn void control_params_task(void *pvParameters) {
                     params->init_elbow_angle,
                     params->extended_shoulder_angle,
                     params->extended_elbow_angle,
-                    params->sweep_speed
+                    params->sweep_speed,
+                    params->detection_voltage_mv
                 );
                 
                 if (sweep_ret == ESP_OK) {
@@ -566,6 +566,11 @@ void app_main(void) {
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
 
     ESP_LOGI(TAG, "Starting control loop");
+#if !USE_MANUAL_DRIVE
+    // Start the autonomous control task
+    xTaskCreate(auto_control_task, "auto_control", 4096, NULL, 5, NULL);
+#endif
+
 }
 
 #if !USE_MANUAL_DRIVE
@@ -583,6 +588,26 @@ noreturn void auto_control_task(void *pvParameters) {
         ESP_LOGI(TAG, "Auto control task started");
 
         set_drive_speed(0.5f); // drive to door
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        set_drive_speed(0.0f);
+
+        arm_direct_set_all(180, 90, 90, 180); // move arm to door height
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            180.0f,
+            138.0f,
+            33.0f,
+            154.0f,
+            5.0f,
+            90.0f,
+            10.0f,
+            2500.0f
+        );
+
 
         // // wait for wall IR to go high, then wait for it to go low
         // xEventGroupWaitBits(master_event_group,
