@@ -600,7 +600,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         ESP_LOGI(TAG, "Auto control task started");
 
-        set_drive_speed(0.5f); // drive to door
+        set_drive_speed(0.3f); // drive to door
 
         xEventGroupWaitBits(master_event_group,
             WALL_IR_STATE_LOW,

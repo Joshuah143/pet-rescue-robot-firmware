@@ -3,7 +3,7 @@
 #include "freertos/task.h"
 #include "stdnoreturn.h"
 
-#define WALL_DETECTION_THRESHOLD_LOW_MV 1000
+#define WALL_DETECTION_THRESHOLD_LOW_MV 1500
 #define WALL_DETECTION_THRESHOLD_HIGH_MV 2000
 #define WALL_DETECTION_TASK_DELAY_MS 10
 #define WALL_IR_STATE_LOW  (1 << 1)
