@@ -36,6 +36,8 @@ void auto_control_task(void *pvParameters);
 #define GAME_START_PRESSED	( 1 << 0 )
 #define WALL_IR_STATE_LOW	( 1 << 1 )
 #define WALL_IR_STATE_HIGH ( 1 << 2 )
+#define LEFT_IR_STATE_LOW (1 << 3)
+#define RIGHT_IR_STATE_LOW (1 << 4)
 
 // Arm control hardware
 static mg90s_handle_t base_servo;
@@ -51,6 +53,7 @@ static ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
 static ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_3,
@@ -67,6 +70,7 @@ static ir_sensor_t right_detection_ir = {.name = "pet_detection_right",
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
 static ir_sensor_t left_detection_ir = {.name = "pet_detection_left",
     .adc_unit = ADC_UNIT_2,
     .analog_ch = ADC_CHANNEL_3,
