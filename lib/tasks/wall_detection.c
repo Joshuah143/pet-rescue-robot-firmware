@@ -51,9 +51,9 @@ noreturn static void wall_detection_task(void *pvParameters) {
         }
 
         if (current_mv_right < right_detection_threshold_low_mv) {
-            xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_LOW);
-        } else {
             xEventGroupSetBits(event_group_handle, RIGHT_IR_STATE_LOW);
+        } else {
+            xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_LOW);
         }
         
         vTaskDelay(pdMS_TO_TICKS(WALL_DETECTION_TASK_DELAY_MS));
