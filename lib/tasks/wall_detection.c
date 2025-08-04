@@ -8,46 +8,67 @@
 #define WALL_DETECTION_TASK_DELAY_MS 10
 #define WALL_IR_STATE_LOW  (1 << 1)
 #define WALL_IR_STATE_HIGH (1 << 2)
+#define LEFT_IR_STATE_LOW (1 << 3)
+#define RIGHT_IR_STATE_LOW (1 << 4)
 
 static const char *TAG = "wall_detection";
 static TaskHandle_t wall_detection_task_handle = NULL;
 static ir_sensor_t *wall_ir = NULL;
+static ir_sensor_t *left_ir = NULL;
+static ir_sensor_t *right_ir = NULL;
 static EventGroupHandle_t event_group_handle = NULL;
+
 static uint16_t wall_detection_threshold_low_mv = WALL_DETECTION_THRESHOLD_LOW_MV_DEFAULT;
+static uint16_t left_detection_threshold_low_mv = 300;
+static uint16_t right_detection_threshold_low_mv = 300;
+
 
 noreturn static void wall_detection_task(void *pvParameters) {
     ESP_LOGI(TAG, "Wall detection task started");
     
     while (1) {
         ir_sensor_read(wall_ir);
-        uint16_t current_mv = ir_sensor_get_mv(wall_ir);
+        ir_sensor_read(left_ir);
+        ir_sensor_read(right_ir);
+        uint16_t current_mv_wall = ir_sensor_get_mv(wall_ir);
+        uint16_t current_mv_left = ir_sensor_get_mv(left_ir);
+        uint16_t current_mv_right = ir_sensor_get_mv(right_ir);
         
-        if (current_mv < wall_detection_threshold_low_mv) {
+        if (current_mv_wall < wall_detection_threshold_low_mv) {
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_HIGH);
             xEventGroupSetBits(event_group_handle, WALL_IR_STATE_LOW);
-            // ESP_LOGD(TAG, "Wall not detected - voltage: %d mV", current_mv);
-        } else if (current_mv > WALL_DETECTION_THRESHOLD_HIGH_MV) {
+        } else if (current_mv_wall > WALL_DETECTION_THRESHOLD_HIGH_MV) {
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_LOW);
             xEventGroupSetBits(event_group_handle, WALL_IR_STATE_HIGH);
-            // ESP_LOGD(TAG, "Wall detected - voltage: %d mV", current_mv);
         } else {
-            // Voltage is in the range where we don't know if a wall is present
-            // This could be due to noise or an ambiguous reading
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_LOW | WALL_IR_STATE_HIGH);
-            // ESP_LOGD(TAG, "Wall detection inconclusive - voltage: %d mV", current_mv);
+        }
+
+        if (current_mv_left < left_detection_threshold_low_mv) {
+            xEventGroupClearBits(event_group_handle, LEFT_IR_STATE_LOW);
+        } else {
+            xEventGroupSetBits(event_group_handle, LEFT_IR_STATE_LOW);
+        }
+
+        if (current_mv_right < right_detection_threshold_low_mv) {
+            xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_LOW);
+        } else {
+            xEventGroupSetBits(event_group_handle, RIGHT_IR_STATE_LOW);
         }
         
         vTaskDelay(pdMS_TO_TICKS(WALL_DETECTION_TASK_DELAY_MS));
     }
 }
 
-void wall_detection_task_start(ir_sensor_t *wall_ir_sensor, EventGroupHandle_t event_group) {
+void wall_detection_task_start(ir_sensor_t *wall_ir_sensor, ir_sensor_t *left_claw_ir, ir_sensor_t *right_claw_ir, EventGroupHandle_t event_group) {
     if (wall_detection_task_handle != NULL) {
         ESP_LOGW(TAG, "Wall detection task already running");
         return;
     }
     
     wall_ir = wall_ir_sensor;
+    left_ir = left_claw_ir;
+    right_ir = right_claw_ir;
     event_group_handle = event_group;
     
     xTaskCreate(wall_detection_task,
@@ -66,7 +87,8 @@ void wall_detection_task_stop(void) {
     }
 }
 
-void set_lower_threshold_wall(uint16_t threshold_mv) {
+void set_lower_threshold_wall(const uint16_t threshold_mv) {
     wall_detection_threshold_low_mv = threshold_mv;
     ESP_LOGI(TAG, "Wall detection lower threshold set to %d mV", threshold_mv);
 }
+
