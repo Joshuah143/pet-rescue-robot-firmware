@@ -639,9 +639,9 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f,
             53.0f,
             136.0f,
-            19.0f,
-            127.0f,
-            1.0f,
+            0.0f,
+            105.0f,
+            2.5f,
             1000.0f
         );
 
@@ -651,6 +651,22 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_elbow(50);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
+
+        set_drive_speed(0.6f);
+        // wait for wall IR to go low, again
+
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
+
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        
+        set_drive_speed(0.0f);
+
+
 
 
 
