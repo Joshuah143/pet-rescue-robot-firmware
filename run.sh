@@ -1,1 +1,1 @@
-pio run -e full_robot && uv run python/serial_monitor_gui.py
+pio run -e auto && uv run python/serial_monitor_gui.py

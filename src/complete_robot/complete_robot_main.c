@@ -28,7 +28,6 @@
 #include "shooter.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 0
 
 const char *TAG = "main_complete_robot";
 
@@ -194,16 +193,12 @@ noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
-#if USE_MANUAL_DRIVE
-            // In manual mode, update the local variable directly
-            drive_magnitude = params->magnitude;
-#endif
-
             drive_pid.Kp = params->drive_kp;
             drive_pid.Ki = params->drive_ki;
             drive_pid.Kd = params->drive_kd;
             //  ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
-#if USE_MANUAL_DRIVE
+#ifdef MANUAL_DRIVE
+            drive_magnitude = params->magnitude;
             // In manual mode, use serial control values
             float speed = params->magnitude; // Speed from magnitude slider
             direction = params->direction;   // Direction from direction slider
@@ -274,7 +269,7 @@ noreturn void control_params_task(void *pvParameters) {
 // Task to broadcast telemetry data
 noreturn void telemetry_task(void *pvParameters) {
     while (1) {
-#if USE_MANUAL_DRIVE
+#ifdef MANUAL_DRIVE
         // in manual drive, we need the ability to read the line sensors which doesnt happen since the drive system task is not running
         ir_sensor_read(&left_line_follow_ir);
         ir_sensor_read(&right_line_follow_ir);
@@ -301,7 +296,7 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON *telemetry = cJSON_CreateObject();
         cJSON_AddNumberToObject(telemetry, "left_motor_actual", motor_left_speed);
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
         // Only get drive system speed if drive system is initialized (autonomous mode)
         cJSON_AddNumberToObject(telemetry, "drive_sys_speed", drive_system_get_magnitude());
 #else
@@ -320,7 +315,7 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
 
         // Add drive loop counter to see if task is running
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
         const line_follow_state_t state = get_line_state();
         const on_line_state_t on_line_state = get_on_line_state();
         
@@ -383,7 +378,12 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(config_options, "drive_magnitude", drive_magnitude);
         cJSON_AddNumberToObject(config_options, "direction", direction);
         cJSON_AddBoolToObject(config_options, "motor_enable", motor_enable);
-        cJSON_AddStringToObject(config_options, "mode", USE_MANUAL_DRIVE ? "manual" : "pid");
+#ifdef MANUAL_DRIVE
+        cJSON_AddStringToObject(config_options, "mode", "manual");
+#else
+        cJSON_AddStringToObject(config_options, "mode", "pid");
+#endif
+
         cJSON_AddItemToObject(root, "config_options", config_options);
 
         // Convert to string and send via serial
@@ -474,13 +474,13 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Drive train example running");
 
-#if USE_MANUAL_DRIVE
+#ifdef MANUAL_DRIVE
     ESP_LOGI(TAG, "Starting in MANUAL DRIVE mode");
     ESP_LOGE(TAG, "MANUAL DRIVE MODE - Line following disabled!");
 #else
     ESP_LOGI(TAG, "Starting in AUTONOMOUS mode");
     ESP_LOGE(TAG, "AUTONOMOUS MODE - Line following should be enabled!");
-#endif // USE_MANUAL_DRIVE
+#endif
 
     PID_Config pid_cfg = {
         .Kp = 0.0002f,
@@ -557,7 +557,7 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize shooter: %s", esp_err_to_name(shooter_ret));
     }
 
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
     esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
     if (drive_ret == ESP_OK) {
         ESP_LOGI(TAG, "Drive system initialized successfully!");
@@ -576,14 +576,14 @@ void app_main(void) {
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL); // Create telem task
 
     ESP_LOGI(TAG, "Starting control loop");
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
     // Start the autonomous control task
     xTaskCreate(auto_control_task, "auto_control", 4096, NULL, 5, NULL);
 #endif
 
 }
 
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
 
 noreturn void auto_control_task(void *pvParameters) {
     // init robot on boot
@@ -592,6 +592,7 @@ noreturn void auto_control_task(void *pvParameters) {
     set_drive_speed(0.0f);
 
     while (1) {
+        shooter_off(&shooter);
         // wait till the start button is clicked
         xEventGroupWaitBits(master_event_group,
             GAME_START_PRESSED,
@@ -618,9 +619,17 @@ noreturn void auto_control_task(void *pvParameters) {
         xEventGroupClearBits(master_event_group, GAME_START_PRESSED);
         
         vTaskDelay(pdMS_TO_TICKS(1000)); // Wait to pass gate
+
         set_drive_speed(0.0f);
 
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
         arm_direct_set_all(90, 90, 90, 180); // Move arm to door height
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_base(50);
+
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         sweep_for_pet(
@@ -628,11 +637,11 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             50.0f,
             0.0f,
-            69.0f,
-            163.0f,
+            53.0f,
+            136.0f,
             19.0f,
             127.0f,
-            2.0f,
+            1.0f,
             1000.0f
         );
 
@@ -642,6 +651,7 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_elbow(50);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
+
 
 
 

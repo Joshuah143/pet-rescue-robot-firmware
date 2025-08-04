@@ -53,7 +53,7 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .detection_voltage_mv = 2000.0f,
     .game_start_request = false,
     .shooter_on = false,
-    .return_speed = 0.5f,
+    .return_speed = 0.4f,
     .off_line_magnitude = 0.1f};
 
 static SemaphoreHandle_t params_mutex = NULL;

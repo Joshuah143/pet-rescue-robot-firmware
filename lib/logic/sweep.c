@@ -13,8 +13,6 @@
 
 static const char *TAG = "sweep";
 
-#define SWEEP_OFFSET_DEG 10
-
 esp_err_t sweep_for_pet(
     ir_sensor_t *ir1,
     ir_sensor_t *ir2,
@@ -92,7 +90,7 @@ float signed_step = (end_base_angle >= start_base_angle)
             ESP_LOGI(TAG, "Both IRs detected — stopping sweep");
 
             /* 3) Re-center & Grab */
-            float center_angle = angle - SWEEP_OFFSET_DEG;
+            float center_angle = angle;
             // Center arm
             ret = arm_direct_set_base(center_angle);
             if (ret != ESP_OK) return ret;
