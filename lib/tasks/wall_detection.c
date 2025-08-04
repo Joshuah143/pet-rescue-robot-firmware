@@ -45,9 +45,9 @@ noreturn static void wall_detection_task(void *pvParameters) {
         }
 
         if (current_mv_left < left_detection_threshold_low_mv) {
-            xEventGroupClearBits(event_group_handle, LEFT_IR_STATE_LOW);
-        } else {
             xEventGroupSetBits(event_group_handle, LEFT_IR_STATE_LOW);
+        } else {
+            xEventGroupClearBits(event_group_handle, LEFT_IR_STATE_LOW);
         }
 
         if (current_mv_right < right_detection_threshold_low_mv) {
