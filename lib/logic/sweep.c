@@ -20,10 +20,13 @@ esp_err_t sweep_for_pet(
     const float end_base_angle,
     const float init_shoulder_angle, // TODO; tune and make define?
     const float init_elbow_angle, // TODO; tune and make define?
+    const float init_grabber_angle, // TODO; tune and make define?
     const float extended_shoulder_angle, // TODO; tune and make define?
     const float extended_elbow_angle, // TODO; tune and make define?
+    const float extended_grabber_angle, // TODO; tune and make define?
     const float sweep_step_size,
-    const float detection_voltage_mv
+    const float detection_voltage_mv,
+    const float stepback
 ) {
     // Error check
     if (!ir1 || !ir2) {
@@ -48,7 +51,7 @@ esp_err_t sweep_for_pet(
         start_base_angle, 
         init_shoulder_angle, 
         init_elbow_angle, 
-        180.0f); // Fully open grippers 
+        init_grabber_angle); // Fully open grippers
     if (ret != ESP_OK) return ret;
     vTaskDelay(pdMS_TO_TICKS(1000));
 
@@ -92,22 +95,22 @@ float signed_step = (end_base_angle >= start_base_angle)
             /* 3) Re-center & Grab */
             float center_angle = angle;
             // Center arm
-            ret = arm_direct_set_base(center_angle);
+            ret = arm_direct_set_base(center_angle-stepback);
             if (ret != ESP_OK) return ret;
             vTaskDelay(pdMS_TO_TICKS(1000));
 
             // Extend arm
             ret = arm_direct_set_all(
-                center_angle,
+                center_angle-stepback,
                 extended_shoulder_angle,
                 extended_elbow_angle,
-                180.0f   // Fully open grippers
+                extended_grabber_angle   // Fully open grippers
             );
             if (ret != ESP_OK) return ret;
             vTaskDelay(pdMS_TO_TICKS(1000));
 
             // Close grippers
-            ret = arm_direct_set_gripper(0.0f); // Fully closed
+            ret = arm_direct_set_gripper(extended_grabber_angle); // Fully closed
             if (ret != ESP_OK) return ret;
             vTaskDelay(pdMS_TO_TICKS(1000));
 

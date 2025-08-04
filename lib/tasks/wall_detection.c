@@ -92,3 +92,13 @@ void set_lower_threshold_wall(const uint16_t threshold_mv) {
     ESP_LOGI(TAG, "Wall detection lower threshold set to %d mV", threshold_mv);
 }
 
+void set_lower_threshold_left(const uint16_t threshold_mv) {
+    left_detection_threshold_low_mv = threshold_mv;
+    ESP_LOGI(TAG, "Left detection lower threshold set to %d mV", threshold_mv);
+}
+
+void set_lower_threshold_right(const uint16_t threshold_mv) {
+    right_detection_threshold_low_mv = threshold_mv;
+    ESP_LOGI(TAG, "Right detection lower threshold set to %d mV", threshold_mv);
+}
+

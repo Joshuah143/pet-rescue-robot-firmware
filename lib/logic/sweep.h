@@ -26,14 +26,20 @@
  *         ESP_ERR_INVALID_ARG if parameters are invalid
  *         Other ESP_ERR_* codes on hardware errors
  */
-esp_err_t sweep_for_pet(ir_sensor_t *ir1, ir_sensor_t *ir2, 
-                        float start_base_angle,
-                        float end_base_angle, 
-                        float init_shoulder_angle, 
-                        float init_elbow_angle,
-                        float extended_shoulder_angle,
-                        float extended_elbow_angle,
-                        float sweep_step_size,
-                        float detection_voltage_mv);
+esp_err_t sweep_for_pet(
+    ir_sensor_t *ir1,
+    ir_sensor_t *ir2,
+    float start_base_angle,
+    float end_base_angle,
+    float init_shoulder_angle, // TODO; tune and make define?
+    float init_elbow_angle, // TODO; tune and make define?
+    float init_grabber_angle, // TODO; tune and make define?
+    float extended_shoulder_angle, // TODO; tune and make define?
+    float extended_elbow_angle, // TODO; tune and make define?
+    float extended_grabber_angle, // TODO; tune and make define?
+    float sweep_step_size,
+    float detection_voltage_mv,
+    float stepback
+);
 
 #endif //SWEEP_H
