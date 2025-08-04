@@ -43,6 +43,8 @@ esp_err_t sweep_for_pet(
              start_base_angle, end_base_angle, step_size);
 
     /* <-----> 1) Prep <-----> */
+    ret = arm_direct_set_base(start_base_angle);
+    vTaskDelay(pdMS_TO_TICKS(1000));
     // Move to start position
     ret = arm_direct_set_all(
         start_base_angle, 
@@ -86,7 +88,7 @@ float signed_step = (end_base_angle >= start_base_angle)
         }
 
         // If both sensors have triggered, grab and retract
-        if (seen_ir1 || seen_ir2) {
+        if (seen_ir1 && seen_ir2) {
             ESP_LOGI(TAG, "Both IRs detected — stopping sweep");
 
             /* 3) Re-center & Grab */

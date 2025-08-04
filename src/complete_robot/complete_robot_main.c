@@ -603,7 +603,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         ESP_LOGI(TAG, "Auto control task started");
 
-        set_drive_speed(0.3f); // drive to door
+        set_drive_speed(0.5f); // drive to door
 
         xEventGroupWaitBits(master_event_group,
             WALL_IR_STATE_LOW,
@@ -616,27 +616,33 @@ noreturn void auto_control_task(void *pvParameters) {
         // Clear game start as debounce
 
         xEventGroupClearBits(master_event_group, GAME_START_PRESSED);
-
+        
+        vTaskDelay(pdMS_TO_TICKS(1000)); // Wait to pass gate
         set_drive_speed(0.0f);
 
-        arm_direct_set_all(180, 90, 90, 180); // move arm to door height
-
+        arm_direct_set_all(90, 90, 90, 180); // Move arm to door height
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         sweep_for_pet(
             &left_detection_ir,
             &right_detection_ir,
-            -180.0f,
-            -138.0f,
-            33.0f,
-            154.0f,
-            5.0f,
-            90.0f,
-            10.0f,
-            2500.0f
+            50.0f,
+            0.0f,
+            69.0f,
+            163.0f,
+            19.0f,
+            127.0f,
+            2.0f,
+            1000.0f
         );
 
-        set_drive_speed(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+
 
 
         // // wait for wall IR to go high, then wait for it to go low
