@@ -3,7 +3,7 @@
 #include "freertos/task.h"
 #include "stdnoreturn.h"
 
-#define WALL_DETECTION_THRESHOLD_LOW_MV 900
+#define WALL_DETECTION_THRESHOLD_LOW_MV_DEFAULT 900
 #define WALL_DETECTION_THRESHOLD_HIGH_MV 2000
 #define WALL_DETECTION_TASK_DELAY_MS 10
 #define WALL_IR_STATE_LOW  (1 << 1)
@@ -13,6 +13,7 @@ static const char *TAG = "wall_detection";
 static TaskHandle_t wall_detection_task_handle = NULL;
 static ir_sensor_t *wall_ir = NULL;
 static EventGroupHandle_t event_group_handle = NULL;
+static uint16_t wall_detection_threshold_low_mv = WALL_DETECTION_THRESHOLD_LOW_MV_DEFAULT;
 
 noreturn static void wall_detection_task(void *pvParameters) {
     ESP_LOGI(TAG, "Wall detection task started");
@@ -21,7 +22,7 @@ noreturn static void wall_detection_task(void *pvParameters) {
         ir_sensor_read(wall_ir);
         uint16_t current_mv = ir_sensor_get_mv(wall_ir);
         
-        if (current_mv < WALL_DETECTION_THRESHOLD_LOW_MV) {
+        if (current_mv < wall_detection_threshold_low_mv) {
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_HIGH);
             xEventGroupSetBits(event_group_handle, WALL_IR_STATE_LOW);
             // ESP_LOGD(TAG, "Wall not detected - voltage: %d mV", current_mv);
@@ -63,4 +64,9 @@ void wall_detection_task_stop(void) {
         wall_detection_task_handle = NULL;
         ESP_LOGI(TAG, "Wall detection task stopped");
     }
+}
+
+void set_lower_threshold_wall(uint16_t threshold_mv) {
+    wall_detection_threshold_low_mv = threshold_mv;
+    ESP_LOGI(TAG, "Wall detection lower threshold set to %d mV", threshold_mv);
 }

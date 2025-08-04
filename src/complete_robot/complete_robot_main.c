@@ -600,6 +600,8 @@ noreturn void auto_control_task(void *pvParameters) {
             pdFALSE,
             portMAX_DELAY);
 
+        set_lower_threshold_wall(700);
+
         xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
 
         ESP_LOGI(TAG, "Auto control task started");
@@ -655,6 +657,8 @@ noreturn void auto_control_task(void *pvParameters) {
         set_drive_speed(0.6f);
         // wait for wall IR to go low, again
 
+        set_lower_threshold_wall(1700);
+
         xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
 
         xEventGroupWaitBits(master_event_group,
@@ -665,6 +669,14 @@ noreturn void auto_control_task(void *pvParameters) {
 
         
         set_drive_speed(0.0f);
+
+        arm_direct_set_base(171.0f);
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+
+        vTaskDelay(1000);
+
+
 
 
 
