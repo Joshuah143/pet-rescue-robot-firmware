@@ -634,68 +634,122 @@ noreturn void auto_control_task(void *pvParameters) {
 
         vTaskDelay(pdMS_TO_TICKS(1000));
 
+        // Sweep for pet 1
         sweep_for_pet(
             &left_detection_ir,
             &right_detection_ir,
-            50.0f,
             0.0f,
-            53.0f,
-            136.0f,
-            0.0f,
-            105.0f,
+            40.0f,
+            66.2f,
+            160.0f,
+            25.0f,
+            129.0f,
             2.5f,
-            1000.0f
-        );
-
+            1000.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
+        // Retract arm to neutral carrying poisition
         arm_direct_set_shoulder(90);
         arm_direct_set_elbow(50);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
-
+        vTaskDelay(pdMS_TO_TICKS(1000));
         set_drive_speed(0.6f);
-        // wait for wall IR to go low, again
-
+        
+        // Wait for wall IR to go low, again
         set_lower_threshold_wall(1700);
-
         xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
-
         xEventGroupWaitBits(master_event_group,
             WALL_IR_STATE_LOW,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
-
-        
         set_drive_speed(0.0f);
 
-        arm_direct_set_base(171.0f);
+        // Rotate base
+        arm_direct_set_base(165.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Intermediate arm value
+        arm_direct_set_shoulder(33.0f);
+        arm_direct_set_elbow(100.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Reach out window
+        arm_direct_set_shoulder(1.0f);
+        arm_direct_set_elbow(82.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Drop pet our window
+        arm_direct_set_gripper(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Set arm to neutral position
         arm_direct_set_shoulder(90.0f);
         arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Move base to pet
+        arm_direct_set_base(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Set to extension
+        arm_direct_set_shoulder(32.0f);
+        arm_direct_set_elbow(145.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        
+        // Sweep for pet 2
+        // sweep_for_pet(
+        //     &left_detection_ir,
+        //     &right_detection_ir,
+        //     180.0f,
+        //     160.0f,
+        //     77.0f,
+        //     161.0f,
+        //     32.0f,
+        //     145.0f,
+        //     1.0f,
+        //     2000.0f);
+        // vTaskDelay(pdMS_TO_TICKS(1000));
+        // Retract
+        
+        // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Rotate base
+        arm_direct_set_base(165.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Intermediate arm value
+        arm_direct_set_shoulder(33.0f);
+        arm_direct_set_elbow(100.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Reach out window
+        arm_direct_set_shoulder(1.0f);
+        arm_direct_set_elbow(82.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Drop pet our window
+        arm_direct_set_gripper(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+         // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
 
-        vTaskDelay(1000);
+        // Continue to next pet
+        set_drive_speed(0.6f);
 
-
-
-
-
-
-
-
-        // // wait for wall IR to go high, then wait for it to go low
-
-
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
-        // // stop after wall is cleared
-        // set_drive_speed(0.0f);
-        //
-        // // TODO: LIFT PET AND CONTINUE TO WINDOW
+        // Wait a sec to re-set bits
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
+        
+        // Wait for pet 3 location
+        set_lower_threshold_wall(2800);
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        set_drive_speed(0.0f);
+        shooter_on(&shooter);
     }
 }
 
