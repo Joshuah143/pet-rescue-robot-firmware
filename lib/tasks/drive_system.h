@@ -41,7 +41,7 @@ typedef enum {
 //   magnitude - Pointer to global speed magnitude variable
 //   motor_enable - Pointer to global motor enable flag
 //   sample_period_ms - Sample period in milliseconds
-esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_param);
+TaskHandle_t drive_sys_init(drive_sys_params_t *drive_sys_param);
 
 // Example sensor function (implement your own based on hardware)
 float example_line_sensor_input(void);
@@ -54,6 +54,8 @@ PID *drive_system_get_pid_controller(void);
 float drive_system_get_magnitude(void);
 
 line_follow_state_t get_line_state(void);
+
+void set_line_state(line_follow_state_t s);
 
 void set_drive_speed(float speed);
 

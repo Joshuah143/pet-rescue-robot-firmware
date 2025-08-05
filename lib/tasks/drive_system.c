@@ -41,7 +41,7 @@ noreturn static void line_following_task(void *pvParameters) {
 
     // Initialize line following state ON_LINE_STATE -- arbitrary since will always start on the line
     state = LEFT_LINE_STATE;
-    on_line = LEFT_LINE_STATE;
+    on_line = ON_LINE_STATE;
 
     while (1) {
         // Update magnitude
@@ -93,14 +93,13 @@ noreturn static void line_following_task(void *pvParameters) {
 }
 
 // Initialize drive system
-esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
+TaskHandle_t drive_sys_init(drive_sys_params_t *drive_sys_params)
 {
     ESP_LOGE(TAG, "DRIVE SYSTEM INIT CALLED - This confirms drive_system.c is compiled and linked!");
 
     if (!drive_sys_params->pid_controller || !drive_sys_params->motors || !drive_sys_params->magnitude || 
         !drive_sys_params->motor_enable || !drive_sys_params->return_speed || !drive_sys_params->off_line_magnitude){
         ESP_LOGE(TAG, "Invalid parameters provided to drive_system_init");
-        return ESP_ERR_INVALID_ARG;
     }
 
     // Store parameters
@@ -127,13 +126,11 @@ esp_err_t drive_sys_init(drive_sys_params_t *drive_sys_params)
         5, // Priority
         &line_following_task_handle);
 
-    if (ret != pdPASS) 
-    {
+    if (ret != pdPASS) {
         ESP_LOGE(TAG, "Failed to create line following task");
-        return ESP_FAIL;
     }
 
-    return ESP_OK;
+    return line_following_task_handle;
 }
 
 // Get the current PID controller instance
@@ -175,4 +172,8 @@ void set_drive_speed(const float speed) {
     } else {
         ESP_LOGE(TAG, "Error setting drive speed - failed to take mutex");
     }
+}
+
+void set_line_state(line_follow_state_t s) {
+    state = s;
 }
