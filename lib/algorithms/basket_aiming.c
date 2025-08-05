@@ -2,88 +2,70 @@
 #include "esp_timer.h"
 #include <math.h>
 
-#define SEARCH_SPEED 0.0f
-#define SEARCH_TURN_RATE 0.5f
-#define TRACK_SPEED 0.2f
-#define LOCK_THRESHOLD_MV 3000
-#define LOST_THRESHOLD_MV 100
-#define SIGNAL_CHANGE_THRESHOLD 20.0f
+#include "basket_aiming.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include "esp_log.h"
+#include "h_bridge.h"
 
-static struct {
-    basket_aim_state_t state;
-    float last_signal_mv;
-    int turn_direction;
-    uint32_t last_update_ms;
-    bool initialized;
-} aim_state = {
-    .state = BASKET_AIM_SEARCHING,
-    .last_signal_mv = 0.0f,
-    .turn_direction = 1,
-    .last_update_ms = 0,
-    .initialized = false
-};
+static const char *TAG = "aim basket";
+static gpio_num_t s_beacon_pin = GPIO_NUM_34;
 
-basket_aim_state_t basket_aim_at_target(
-    h_bridge_handle_t *h_bridge,
-    ir_sensor_t *basket_ir,
-    float base_speed,
-    int search_direction
-) {
-    if (!aim_state.initialized) {
-        aim_state.last_update_ms = esp_timer_get_time() / 1000;
-        aim_state.initialized = true;
-    }
-    
-    ir_sensor_read(basket_ir);
-    float sensor_mv = (float)basket_ir->curr_v_mv;
-    
-    switch (aim_state.state) {
-        case BASKET_AIM_SEARCHING:
-            if (sensor_mv > LOST_THRESHOLD_MV) {
-                aim_state.state = BASKET_AIM_TRACKING;
-                aim_state.last_signal_mv = sensor_mv;
-                aim_state.turn_direction = search_direction;
-            } else {
-                float turn_rate = SEARCH_TURN_RATE * search_direction;
-                set_motor_control(h_bridge, SEARCH_SPEED, turn_rate);
+esp_err_t basket_aiming_init() {
+    gpio_config_t io = {
+        .pin_bit_mask = (1ULL << s_beacon_pin),
+        .mode         = GPIO_MODE_INPUT,
+        .pull_up_en   = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE
+    };
+    return gpio_config(&io);
+}
+
+/* Helper to read beacon GPIO */
+bool beacon_is_high(void)
+{
+    if (s_beacon_pin == GPIO_NUM_NC) return false;
+    return gpio_get_level(s_beacon_pin) == 1;
+}
+
+esp_err_t basket_aiming(h_bridge_handle_t *d,
+                            float drive_speed,
+                            float turn_direction,
+                            uint32_t timeout_ms,
+                            float debounce_ms)
+{
+    // Start the motion
+    set_motor_control(d, drive_speed, turn_direction);
+
+    int64_t t0_us = esp_timer_get_time();
+    int64_t high_since_us = -1;
+
+    const TickType_t poll_delay = pdMS_TO_TICKS(10);  // 5 ms polling
+    while (true) {
+        bool high = beacon_is_high();
+        int64_t now_us = esp_timer_get_time();
+
+        if (high) {
+            if (high_since_us < 0) high_since_us = now_us;
+            int64_t held_ms = (now_us - high_since_us) / 1000;
+            if (held_ms >= (int64_t)debounce_ms) {
+                set_motor_control(d, 0, 0);
+                // ESP_LOGI(TAG, "Beacon detected (debounced %u ms).", debounce_ms);
+                return ESP_OK;
             }
-            break;
-            
-        case BASKET_AIM_TRACKING: {
-            if (sensor_mv < LOST_THRESHOLD_MV) {
-                aim_state.state = BASKET_AIM_SEARCHING;
-                break;
-            } else if (sensor_mv > LOCK_THRESHOLD_MV) {
-                aim_state.state = BASKET_AIM_LOCKED;
-                break;
-            }
-            
-            float signal_change = sensor_mv - aim_state.last_signal_mv;
-            
-            if (signal_change > SIGNAL_CHANGE_THRESHOLD) {
-                float turn_rate = SEARCH_TURN_RATE * 0.3f * aim_state.turn_direction;
-                set_motor_control(h_bridge, TRACK_SPEED, turn_rate);
-            } else if (signal_change < -SIGNAL_CHANGE_THRESHOLD) {
-                aim_state.turn_direction = -aim_state.turn_direction;
-                float turn_rate = SEARCH_TURN_RATE * 0.5f * aim_state.turn_direction;
-                set_motor_control(h_bridge, 0.0f, turn_rate);
-            } else {
-                set_motor_control(h_bridge, TRACK_SPEED, 0.0f);
-            }
-            
-            aim_state.last_signal_mv = sensor_mv;
-            break;
+        } else {
+            high_since_us = -1;  // reset debounce window
         }
-            
-        case BASKET_AIM_LOCKED:
-            if (sensor_mv < LOCK_THRESHOLD_MV) {
-                aim_state.state = BASKET_AIM_TRACKING;
-                aim_state.last_signal_mv = sensor_mv;
-            } else {
-                set_motor_control(h_bridge, base_speed, 0.0f);
-            }
-            break;
+
+        int64_t elapsed_ms = (now_us - t0_us) / 1000;
+        if (elapsed_ms >= (int64_t)timeout_ms) {
+            set_motor_control(d, 0, 0);
+            // ESP_LOGI(TAG, "Timed out after %u ms without detecting beacon.", timeout_ms);
+            return ESP_ERR_TIMEOUT;
+        }
+
+        vTaskDelay(poll_delay);
     }
-    
-    return aim_state.state;
 }

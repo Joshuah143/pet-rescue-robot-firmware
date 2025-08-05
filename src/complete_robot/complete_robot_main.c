@@ -89,14 +89,6 @@ static ir_sensor_t wall_ir_sensor = {.name = "wall_detection",
     .v_black_mv = 2500,
     .v_white_mv = 100};
 
-// Basket detection IR
-static ir_sensor_t basket_detection_ir = {.name = "basket detection",
-    .adc_unit = ADC_UNIT_1,
-    .analog_ch = ADC_CHANNEL_6,
-    .bitwidth = ADC_BITWIDTH_12,
-    .atten = ADC_ATTEN_DB_12,
-};
-
 static TaskHandle_t drive_task;
 
 /* <---> Arm servo configs <---> */
@@ -287,8 +279,6 @@ noreturn void telemetry_task(void *pvParameters) {
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
 
-        ir_sensor_read(&basket_detection_ir);
-
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -316,10 +306,12 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "wall_ir_mv", wall_ir_sensor.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "basket_detection", basket_detection_ir.curr_v_mv);
 
         EventBits_t event_bits = xEventGroupGetBits(master_event_group);
         cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
+
+        bool basket_detected = beacon_is_high();
+        cJSON_AddBoolToObject(telemetry, "beacon_detected", basket_detected); // Wall detection IR state
 
         // Add drive loop counter to see if task is running
 #ifdef AUTO_DRIVE
@@ -441,7 +433,9 @@ void app_main(void) {
     ir_sensor_init(&left_detection_ir);
     ir_sensor_init(&right_detection_ir);
     ir_sensor_init(&wall_ir_sensor);
-    ir_sensor_init(&basket_detection_ir);
+
+    // initialize beacon tracker
+    basket_aiming_init();
     
     // Start wall detection task
     wall_detection_task_start(
@@ -574,12 +568,6 @@ void app_main(void) {
 #ifdef AUTO_DRIVE
     drive_task = drive_sys_init(&drive_sys_params);
 #endif
-
-    // Basket detector task
-    // xTaskCreatePinnedToCore(basket_detection_task, "basket_detection",
-    //                         4096, &basket_detection_ir,
-    //                         5, NULL, APP_CPU_NUM);
-
     xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL); // Create control task
     xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL); // Create telem task
 
@@ -931,21 +919,31 @@ noreturn void auto_control_task(void *pvParameters) {
 
         /* <---------> START PET 7 <---------> */
 
-        // stop following
-        vTaskSuspend(drive_task);
+        // // stop following
+        // vTaskSuspend(drive_task);
 
 
-        // Cross debris
-        set_motor_control(&drive_motors, 0.8f, 0.04f);
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        set_motor_control(&drive_motors, 0.0f, 0.0f);
+        // // Cross debris
+        // set_motor_control(&drive_motors, 0.8f, 0.04f);
+        // vTaskDelay(pdMS_TO_TICKS(2000));
+        // set_motor_control(&drive_motors, 0.0f, 0.0f);
 
-        // TODO: TARGET THE BASKET AND LAUNCH
+        // // TODO: TARGET THE BASKET AND LAUNCH
 
-        // Resume line following with LEFT_LINE state
-        set_line_state(LEFT_LINE_STATE);
-        vTaskResume(drive_task);
+        // // Resume line following with LEFT_LINE state
+        // set_line_state(LEFT_LINE_STATE);
+        // vTaskResume(drive_task);
+
+        /* <---------> BEACON DETECTION TESTING <---------> */
         
+        vTaskSuspend(drive_task);
+        
+        basket_aiming(&drive_motors,
+                    0.0f,
+                    -0.05f,
+                    10000.0f,
+                    10.0f);
+
         vTaskDelay(pdMS_TO_TICKS(10000));
     }
 }

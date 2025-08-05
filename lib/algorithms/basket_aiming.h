@@ -5,17 +5,17 @@
 #include "irs.h"
 #include <stdbool.h>
 
-typedef enum {
-    BASKET_AIM_SEARCHING,
-    BASKET_AIM_TRACKING,
-    BASKET_AIM_LOCKED
-} basket_aim_state_t;
+/* initialization function*/
+esp_err_t basket_aiming_init(void);
 
-basket_aim_state_t basket_aim_at_target(
-    h_bridge_handle_t *h_bridge,
-    ir_sensor_t *basket_ir,
-    float base_speed,
-    int search_direction
-);
+/* basket aiming function */
+esp_err_t basket_aiming(h_bridge_handle_t *d,
+                            float drive_speed,
+                            float turn_direction,
+                            uint32_t timeout_ms,
+                            float debounce_ms);
+
+/* helper function to debug aiming */
+bool beacon_is_high(void);
 
 #endif
