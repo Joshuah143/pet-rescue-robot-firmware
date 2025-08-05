@@ -22,8 +22,6 @@ typedef struct {
     uint8_t curr_percentage;
     adc_oneshot_unit_handle_t adc_handle;
     adc_cali_handle_t cali_handle;
-    uint16_t mag_1kHz;
-    uint16_t mag_10kHz;
 } ir_sensor_t;
 
 /* Initialize the IR sensor (call once per sensor) */

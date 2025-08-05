@@ -25,12 +25,10 @@
 #include "sweep.h"
 #include "arm_ik_control.h"
 #include "wall_detection.h"
-#include "basket_detection.h"
 #include "shooter.h"
 #include "basket_aiming.h"
 
 #define BLINKY_PIN 2
-
 
 const char *TAG = "main_complete_robot";
 
@@ -97,8 +95,7 @@ static ir_sensor_t basket_detection_ir = {.name = "basket detection",
     .analog_ch = ADC_CHANNEL_6,
     .bitwidth = ADC_BITWIDTH_12,
     .atten = ADC_ATTEN_DB_12,
-    .mag_1kHz = 0,
-    .mag_10kHz = 0};
+};
 
 /* <---> Arm servo configs <---> */
 // Base on GPIO 14
@@ -288,6 +285,8 @@ noreturn void telemetry_task(void *pvParameters) {
         ir_sensor_read(&left_detection_ir);
         ir_sensor_read(&right_detection_ir);
 
+        ir_sensor_read(&basket_detection_ir);
+
         // Refresh actual motor speeds before sending telemetry
         h_bridge_get_last_speeds(&drive_motors, &motor_left_speed, &motor_right_speed);
         // Create telemetry JSON
@@ -315,7 +314,7 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(telemetry, "ir_left_detection_mv", left_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "ir_right_detection_mv", right_detection_ir.curr_v_mv);
         cJSON_AddNumberToObject(telemetry, "wall_ir_mv", wall_ir_sensor.curr_v_mv);
-        cJSON_AddNumberToObject(telemetry, "basket_detection_1kHz_mag", basket_detection_ir.mag_1kHz);
+        cJSON_AddNumberToObject(telemetry, "basket_detection", basket_detection_ir.curr_v_mv);
 
         EventBits_t event_bits = xEventGroupGetBits(master_event_group);
         cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
