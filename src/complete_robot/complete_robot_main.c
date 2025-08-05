@@ -19,6 +19,7 @@
 #include "mg90s_servos.h"
 #include "pid.h"
 // #include "pot.h"
+#include "arm_control.h"
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
 #include "sweep.h"
@@ -29,7 +30,7 @@
 #include "basket_aiming.h"
 
 #define BLINKY_PIN 2
-#define USE_MANUAL_DRIVE 0
+
 
 const char *TAG = "main_complete_robot";
 
@@ -38,6 +39,8 @@ void auto_control_task(void *pvParameters);
 #define GAME_START_PRESSED	( 1 << 0 )
 #define WALL_IR_STATE_LOW	( 1 << 1 )
 #define WALL_IR_STATE_HIGH ( 1 << 2 )
+#define LEFT_IR_STATE_LOW (1 << 3)
+#define RIGHT_IR_STATE_LOW (1 << 4)
 
 // Arm control hardware
 static mg90s_handle_t base_servo;
@@ -53,6 +56,7 @@ static ir_sensor_t left_line_follow_ir = {.name = "line_follow_left",
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
 static ir_sensor_t right_line_follow_ir = {.name = "line_follow_right",
     .adc_unit = ADC_UNIT_1,
     .analog_ch = ADC_CHANNEL_3,
@@ -69,6 +73,7 @@ static ir_sensor_t right_detection_ir = {.name = "pet_detection_right",
     .atten = ADC_ATTEN_DB_12,
     .v_black_mv = 2500,
     .v_white_mv = 100};
+
 static ir_sensor_t left_detection_ir = {.name = "pet_detection_left",
     .adc_unit = ADC_UNIT_2,
     .analog_ch = ADC_CHANNEL_3,
@@ -173,10 +178,6 @@ static EventGroupHandle_t master_event_group = NULL;
 static shooter_handle_t shooter;
 static shooter_config_t shooter_config = {
     .gpio_num = GPIO_NUM_13,
-    .channel = LEDC_CHANNEL_7,
-    .timer = LEDC_TIMER_1,
-    .frequency = 1000,
-    .duty_cycle_percent = 100
 };
 
 void IRAM_ATTR game_start_isr_handler(void *arg) {
@@ -185,6 +186,9 @@ void IRAM_ATTR game_start_isr_handler(void *arg) {
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
+// Automatic control task function prototype
+noreturn void auto_control_task(void *pvParameters);
+
 // Wall IR ISR handler removed - now using ADC task
 
 // Task to update control parameters from Serial
@@ -192,16 +196,12 @@ noreturn void control_params_task(void *pvParameters) {
     while (1) {
         serial_control_params_t *params = serial_protocol_get_control_params();
         if (params) {
-#if USE_MANUAL_DRIVE
-            // In manual mode, update the local variable directly
-            drive_magnitude = params->magnitude;
-#endif
-
             drive_pid.Kp = params->drive_kp;
             drive_pid.Ki = params->drive_ki;
             drive_pid.Kd = params->drive_kd;
             //  ESP_LOGI(TAG, "PID params updated via callback - Kp: %.2f, Ki: %.2f, Kd: %.2f", kp, ki, kd);
-#if USE_MANUAL_DRIVE
+#ifdef MANUAL_DRIVE
+            drive_magnitude = params->magnitude;
             // In manual mode, use serial control values
             float speed = params->magnitude; // Speed from magnitude slider
             direction = params->direction;   // Direction from direction slider
@@ -233,11 +233,14 @@ noreturn void control_params_task(void *pvParameters) {
                     params->start_base_angle,
                     params->end_base_angle,
                     params->init_shoulder_angle,
+                    180.0f,
                     params->init_elbow_angle,
                     params->extended_shoulder_angle,
                     params->extended_elbow_angle,
+                    0.0f,
                     params->sweep_speed,
-                    params->detection_voltage_mv
+                    params->detection_voltage_mv,
+                    0.0f
                 );
                 
                 if (sweep_ret == ESP_OK) {
@@ -272,7 +275,7 @@ noreturn void control_params_task(void *pvParameters) {
 // Task to broadcast telemetry data
 noreturn void telemetry_task(void *pvParameters) {
     while (1) {
-#if USE_MANUAL_DRIVE
+#ifdef MANUAL_DRIVE
         // in manual drive, we need the ability to read the line sensors which doesnt happen since the drive system task is not running
         ir_sensor_read(&left_line_follow_ir);
         ir_sensor_read(&right_line_follow_ir);
@@ -299,7 +302,7 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON *telemetry = cJSON_CreateObject();
         cJSON_AddNumberToObject(telemetry, "left_motor_actual", motor_left_speed);
         cJSON_AddNumberToObject(telemetry, "right_motor_actual", motor_right_speed);
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
         // Only get drive system speed if drive system is initialized (autonomous mode)
         cJSON_AddNumberToObject(telemetry, "drive_sys_speed", drive_system_get_magnitude());
 #else
@@ -318,13 +321,20 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddBoolToObject(telemetry, "wall_detected", (event_bits & WALL_IR_STATE_HIGH) != 0); // Wall detection IR state
 
         // Add drive loop counter to see if task is running
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
         const line_follow_state_t state = get_line_state();
+        const on_line_state_t on_line_state = get_on_line_state();
         
         cJSON_AddStringToObject(telemetry, "line_follow_state",
             state == LEFT_LINE_STATE ? "LEFT_LINE" :
             state == RIGHT_LINE_STATE ? "RIGHT_LINE" :
             "ERROR");
+
+        cJSON_AddStringToObject(telemetry, "line_status",
+            on_line_state == ON_LINE_STATE ? "ON_LINE" :
+            on_line_state == OFF_LINE_STATE ? "OFF_LINE" :
+            "ERROR");
+
 
 #else
         cJSON_AddNumberToObject(telemetry, "drive_loop_counter", -1);  // -1 indicates manual mode
@@ -374,7 +384,12 @@ noreturn void telemetry_task(void *pvParameters) {
         cJSON_AddNumberToObject(config_options, "drive_magnitude", drive_magnitude);
         cJSON_AddNumberToObject(config_options, "direction", direction);
         cJSON_AddBoolToObject(config_options, "motor_enable", motor_enable);
-        cJSON_AddStringToObject(config_options, "mode", USE_MANUAL_DRIVE ? "manual" : "pid");
+#ifdef MANUAL_DRIVE
+        cJSON_AddStringToObject(config_options, "mode", "manual");
+#else
+        cJSON_AddStringToObject(config_options, "mode", "pid");
+#endif
+
         cJSON_AddItemToObject(root, "config_options", config_options);
 
         // Convert to string and send via serial
@@ -428,7 +443,11 @@ void app_main(void) {
     ir_sensor_init(&basket_detection_ir);
     
     // Start wall detection task
-    wall_detection_task_start(&wall_ir_sensor, master_event_group);
+    wall_detection_task_start(
+        &wall_ir_sensor,
+        &left_detection_ir, // left claw IR
+        &right_detection_ir, // right claw IR
+        master_event_group);
     ESP_LOGI(TAG, "Wall detection task started");
 
     ESP_LOGI(TAG, "Initializing Serial Protocol...");
@@ -465,20 +484,20 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Drive train example running");
 
-#if USE_MANUAL_DRIVE
+#ifdef MANUAL_DRIVE
     ESP_LOGI(TAG, "Starting in MANUAL DRIVE mode");
     ESP_LOGE(TAG, "MANUAL DRIVE MODE - Line following disabled!");
 #else
     ESP_LOGI(TAG, "Starting in AUTONOMOUS mode");
     ESP_LOGE(TAG, "AUTONOMOUS MODE - Line following should be enabled!");
-#endif // USE_MANUAL_DRIVE
+#endif
 
     PID_Config pid_cfg = {
         .Kp = 0.0002f,
         .Ki = 0.0f,
         .Kd = 0.0002f,
-        .out_min = -0.6f, // Limit turn rate
-        .out_max = 0.6f // Limit turn rate
+        .out_min = -1.0f, // Limit turn rate
+        .out_max = 1.0f // Limit turn rate
     };
     pid_init(&drive_pid, &pid_cfg);
 
@@ -548,13 +567,14 @@ void app_main(void) {
         ESP_LOGE(TAG, "Failed to initialize shooter: %s", esp_err_to_name(shooter_ret));
     }
 
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
     esp_err_t drive_ret = drive_sys_init(&drive_sys_params);
     if (drive_ret == ESP_OK) {
         ESP_LOGI(TAG, "Drive system initialized successfully!");
     } else {
         ESP_LOGE(TAG, "Failed to initialize drive system: %s", esp_err_to_name(drive_ret));
     }
+    xTaskCreate(auto_control_task, "automatic_control_task", 4096, NULL, 5, NULL); // Create automatic control task
 #endif
 
     // Basket detector task
@@ -562,78 +582,350 @@ void app_main(void) {
     //                         4096, &basket_detection_ir,
     //                         5, NULL, APP_CPU_NUM);
 
-    // Create control and telemetry tasks for serial communication
-    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL);
-    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL);
+    xTaskCreate(control_params_task, "control_params", 4096, NULL, 5, NULL); // Create control task
+    xTaskCreate(telemetry_task, "telemetry", 4096, NULL, 5, NULL); // Create telem task
 
     ESP_LOGI(TAG, "Starting control loop");
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
     // Start the autonomous control task
     xTaskCreate(auto_control_task, "auto_control", 4096, NULL, 5, NULL);
 #endif
 
 }
 
-#if !USE_MANUAL_DRIVE
+#ifdef AUTO_DRIVE
 
 noreturn void auto_control_task(void *pvParameters) {
     // init robot on boot
     // this is algo init NOT sensor init, for example, homing the arm, setting initial PID values, NOT setting up IR sensors
+
+    set_drive_speed(0.0f);
+
     while (1) {
+        shooter_off(&shooter);
         // wait till the start button is clicked
         xEventGroupWaitBits(master_event_group,
             GAME_START_PRESSED,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
+
+        set_lower_threshold_wall(700);
+
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
+
         ESP_LOGI(TAG, "Auto control task started");
 
         set_drive_speed(0.5f); // drive to door
-        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        ESP_LOGE(TAG, "WALL HIT!");
+
+        // Clear game start as debounce
+
+        xEventGroupClearBits(master_event_group, GAME_START_PRESSED);
+
+        vTaskDelay(pdMS_TO_TICKS(1000)); // Wait to pass gate
+
         set_drive_speed(0.0f);
 
-        arm_direct_set_all(180, 90, 90, 180); // move arm to door height
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_all(90, 90, 90, 180); // Move arm to door height
 
         vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_base(50);
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Sweep for pet 1
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            0.0f,
+            40.0f,
+            66.2f,
+            160.0f,
+            180.0f,
+            25.0f,
+            129.0f,
+            0.0f,
+            2.5f,
+            1000.0f,
+            0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Retract arm to neutral carrying poisition
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        set_drive_speed(0.6f);
+
+        // Wait for wall IR to go low, again
+        set_lower_threshold_wall(1700);
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        set_drive_speed(0.0f);
+
+        // Rotate base
+        arm_direct_set_base(165.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Intermediate arm value
+        arm_direct_set_shoulder(33.0f);
+        arm_direct_set_elbow(100.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Reach out window
+        arm_direct_set_shoulder(1.0f);
+        arm_direct_set_elbow(82.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Drop pet our window
+        arm_direct_set_gripper(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Move base to pet
+        arm_direct_set_base(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Set to extension
+        arm_direct_set_shoulder(32.0f);
+        arm_direct_set_elbow(145.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Rotate base
+        arm_direct_set_base(165.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Intermediate arm value
+        arm_direct_set_shoulder(33.0f);
+        arm_direct_set_elbow(100.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Reach out window
+        arm_direct_set_shoulder(1.0f);
+        arm_direct_set_elbow(82.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Drop pet our window
+        arm_direct_set_gripper(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+         // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Continue to next pet
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 116, 115, 180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        set_drive_speed(0.4f);
+
+        // wait for the pet to trigger left IR
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW);
+        set_lower_threshold_left(1200);
+        xEventGroupWaitBits(
+            master_event_group,
+            LEFT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left IR to go low
+
+        set_drive_speed(0.0f);
+        shooter_on(&shooter);
+
+        // sweep for pet 3
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            180.0f,
+            160.0f,
+            116.0f,
+            115.0f,
+            180.0f,
+            75.0f,
+            102.0f,
+            0.0f,
+            2.5f,
+            1200.0f,
+            0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // launch! (pet 3)
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
+        // Setup to line follow & sweep
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 93, 115, 60);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+        set_drive_speed(0.4f);
+
+        // Wait till we see pet 4
+        set_lower_threshold_right(1500);
+        xEventGroupWaitBits(
+            master_event_group,
+            RIGHT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left IR to go low
+
+        // stop and sweep
+        set_drive_speed(0.0f);
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            160.0f,
+            180.0f,
+            93.0f,
+            115.0f,
+            70.0f,
+            40.0f,
+            93.0f,
+            0.0f,
+            1.0f,
+            1700.0f,
+            5.0f); // THIS IS SO CLUTCH
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // TODO: make claw open slightly, move forward more, then close again.
+        arm_direct_set_gripper(110);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_shoulder(30);
+        arm_direct_set_elbow(70);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(0);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // launch! (pet 4)
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
+        // Sweep for pet 5
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 38, 180, 180);
+
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+
+        set_drive_speed(0.4f);
+
+        xEventGroupWaitBits(
+            master_event_group,
+            LEFT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left or right IR to go 
+
+        set_drive_speed(0.0f);
 
         sweep_for_pet(
             &left_detection_ir,
             &right_detection_ir,
             180.0f,
-            138.0f,
-            33.0f,
-            154.0f,
-            5.0f,
-            90.0f,
-            10.0f,
-            2500.0f
-        );
+            150.0f,
+            38.0f,
+            180.0f,
+            180.0f,
+            75.0f,
+            102.0f,
+            0.0f,
+            2.5f,
+            1200.0f,
+            0.0f
+            );
 
-        basket_aim_state_t state = basket_aim_at_target(
-             &h_bridge,      // H-bridge handle
-             &basket_ir,     // IR sensor
-             0.5f,           // Speed when locked on target
-             1               // Search direction (1=right, -1=left)
-         );
+        // TODO: TARGET THE BASKET AND LAUNCH
+
+        // launch pet 5!
+
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
+        // move are to other side and sweep for pet 6
+
+        arm_direct_set_base(0);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(0, 38, 180, 180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+        set_drive_speed(0.4f);
+        xEventGroupWaitBits(
+            master_event_group,
+            RIGHT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        set_drive_speed(0.0f);
+
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            0.0f,
+            30.0f,
+            38.0f,
+            180.0f,
+            180.0f,
+            75.0f,
+            102.0f,
+            0.0f,
+            2.5f,
+            1200.0f,
+            0.0f
+            );
+
+        // TODO: TARGET THE BASKET AND LAUNCH
+
+        // launch pet 6!
+
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
 
 
-        // // wait for wall IR to go high, then wait for it to go low
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_HIGH,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
-        // // stop after wall is cleared
-        // set_drive_speed(0.0f);
-        //
-        // // TODO: LIFT PET AND CONTINUE TO WINDOW
     }
 }
 

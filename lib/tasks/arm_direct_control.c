@@ -28,8 +28,8 @@ esp_err_t arm_direct_init(arm_direct_config_t *config) {
     // Store configuration
     arm_config = config;
     
-    // Set all servos to center position (90 degrees)
-    const esp_err_t ret = arm_direct_set_all(84.0f, 78.0f, 55.0f, 0.0f);
+    // Set all servos to center position
+    const esp_err_t ret = arm_direct_set_all(84.0f, 16.0f, 59.0f, 0.0f);
     
     ESP_LOGI(TAG, "Arm direct control initialized");
     

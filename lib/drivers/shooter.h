@@ -2,14 +2,10 @@
 #define SHOOTER_H
 
 #include "esp_err.h"
-#include "driver/ledc.h"
+#include "driver/gpio.h"
 
 typedef struct {
     gpio_num_t gpio_num;
-    ledc_channel_t channel;
-    ledc_timer_t timer;
-    uint32_t frequency;
-    uint8_t duty_cycle_percent;  // 0-100%
 } shooter_config_t;
 
 typedef struct {

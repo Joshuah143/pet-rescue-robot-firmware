@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define FAIL_ON_ERROR 0
+
 static uint8_t mv_to_percentage(const ir_sensor_t *cfg, uint32_t mv) {
 
     if (mv <= cfg->v_white_mv)
@@ -41,11 +43,27 @@ void ir_sensor_read(ir_sensor_t *cfg) {
     int raw = 0;
     int voltage = 0;
 
+#if FAIL_ON_ERROR
     /* ---- raw ADC reading ---- */
     ESP_ERROR_CHECK(adc_oneshot_read(cfg->adc_handle, cfg->analog_ch, &raw));
 
     /* ---- raw ADC to mV ---- */
     ESP_ERROR_CHECK(adc_cali_raw_to_voltage(cfg->cali_handle, raw, &voltage));
+#else
+    /* ---- raw ADC reading ---- */
+    esp_err_t ret = adc_oneshot_read(cfg->adc_handle, cfg->analog_ch, &raw);
+    if (ret != ESP_OK) {
+        ESP_LOGE(cfg->name, "Failed to read ADC channel %d: %s", cfg->analog_ch, esp_err_to_name(ret));
+        return;
+    }
+
+    /* ---- raw ADC to mV ---- */
+    ret = adc_cali_raw_to_voltage(cfg->cali_handle, raw, &voltage);
+    if (ret != ESP_OK) {
+        ESP_LOGE(cfg->name, "Failed to convert raw ADC to voltage: %s", esp_err_to_name(ret));
+        return;
+    }
+#endif
 
     cfg->curr_v_mv = (uint16_t)voltage;
     cfg->curr_percentage = mv_to_percentage(cfg, cfg->curr_v_mv);
