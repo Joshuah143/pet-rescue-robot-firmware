@@ -27,8 +27,10 @@
 #include "wall_detection.h"
 #include "basket_detection.h"
 #include "shooter.h"
+#include "basket_aiming.h"
 
 #define BLINKY_PIN 2
+
 
 const char *TAG = "main_complete_robot";
 
@@ -922,6 +924,7 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
 
     }
 }
