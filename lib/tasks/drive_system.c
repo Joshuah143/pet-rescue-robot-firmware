@@ -6,11 +6,10 @@
 #include "irs.h"
 #include "drive_system.h"
 #include "stdnoreturn.h"
-#include "arm_control.h"
 #include "sweep.h"
 
 const float SETPOINT = 0.0f;
-const float MID = 2600; // some value above ground noise for both sensors
+const float MID = 300; // some value above ground noise for both sensors
 
 
 static const char *TAG = "drive_system";

@@ -19,7 +19,6 @@
 #include "mg90s_servos.h"
 #include "pid.h"
 // #include "pot.h"
-#include "arm_control.h"
 #include "serial_protocol.h"
 #include "stdnoreturn.h"
 #include "sweep.h"
@@ -604,8 +603,6 @@ noreturn void auto_control_task(void *pvParameters) {
 
         ESP_LOGI(TAG, "Auto control task started");
 
-        xEventGroupClearBits(master_event_group, GAME_START_PRESSED); // Clear game start as debounce
-
         /* <---------> START PET 1 <---------> */
 
         // Drive to door
@@ -615,18 +612,29 @@ noreturn void auto_control_task(void *pvParameters) {
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
-        set_lower_threshold_wall(2000); // Set next wall threshold
+        set_drive_speed(0.0f);
+
+        // pet 2 wall threshold early
+        set_lower_threshold_wall(2000);
 
         // Move arm to neutral position & sweep
         arm_direct_set_all(90, 110, 90, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_base(180);
+        arm_direct_set_base(0);
         vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_base(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_all(10, 88, 180, 180);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
         set_drive_speed(0.4f);
+        xEventGroupClearBits(master_event_group, GAME_START_PRESSED); // Clear game start as debounce
 
         // Wait for the pet to trigger right IR
         xEventGroupClearBits(master_event_group, RIGHT_IR_STATE_LOW);
-        set_lower_threshold_right(1500);
+        set_lower_threshold_right(2200);
         xEventGroupWaitBits(
             master_event_group,
             RIGHT_IR_STATE_LOW,
@@ -634,7 +642,7 @@ noreturn void auto_control_task(void *pvParameters) {
             pdFALSE,
             portMAX_DELAY); // Wait for left IR to go low
         set_drive_speed(0.0f);
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelay(pdMS_TO_TICKS(500));
 
         // Sweep for pet 1 
         sweep_for_pet(
@@ -645,12 +653,14 @@ noreturn void auto_control_task(void *pvParameters) {
             64.2f,
             172.0f,
             180.0f,
-            15.0f,
-            160.0f,
+            32.0f,
+            130.0f,
             0.0f,
             1.0f,
             1500.0f,
             0.0f);
+
+        ESP_LOGI(TAG, "Sweep for pet 1 complete");
 
         // Retract arm to neutral carrying poisition
         arm_direct_set_shoulder(90);
@@ -659,6 +669,8 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
         set_drive_speed(0.6f);
+
+        ESP_LOGI(TAG, "Moving up ramp");
 
         // Wait until ramp then drop off pet
         vTaskDelay(pdMS_TO_TICKS(3000));
@@ -671,7 +683,7 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(500));
 
         // set it higher on the ramp to detect the wall
-        set_lower_threshold_wall(2000);
+        set_lower_threshold_wall(2300);
 
         // Set back to neutral position
         arm_direct_set_shoulder(90);
@@ -685,26 +697,31 @@ noreturn void auto_control_task(void *pvParameters) {
             pdTRUE,
             pdFALSE,
             portMAX_DELAY);
-        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW); // Clear wall bits
         set_drive_speed(0.0f);
+
+        set_lower_threshold_right(1500);
+        set_upper_threshold_left(2500);
+        set_lower_threshold_left(1500);
+        set_upper_threshold_right(2500);
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW | LEFT_IR_STATE_HIGH | RIGHT_IR_STATE_HIGH); // Clear wall bits
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         // Move arm to neutral position & sweep
-        arm_direct_set_base(180);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_all(180, 110, 90, 180); // TODO: adjust sweep angles
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(750));
+        arm_direct_set_all(170, 97, 164, 180); // TODO: adjust sweep angles
+        vTaskDelay(pdMS_TO_TICKS(500));
         set_drive_speed(0.4f);
 
         // Wait for the pet to trigger right IR
-        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_HIGH);
-        set_lower_threshold_right(1500);
+
         xEventGroupWaitBits(
             master_event_group,
             LEFT_IR_STATE_HIGH,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY); // Wait for left IR to go low
+
         set_drive_speed(0.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
@@ -727,18 +744,36 @@ noreturn void auto_control_task(void *pvParameters) {
         // arm_direct_set_elbow(90.0f);
         // vTaskDelay(pdMS_TO_TICKS(1000));
 
-        /* <---------> START PET 2 <---------> */
+
+        // SWEEP PET 2
 
         // TODO: adjust these ang;les
-        // Move base to pet
-        arm_direct_set_base(175.0f);
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            180.0f,
+            160.0f,
+            97.2f,
+            164.0f,
+            180.0f,
+            41.0f,
+            167.0f,
+            0.0f,
+            1.0f,
+            1000.0f,
+            0.0f);
+
+
+        vTaskDelay(pdMS_TO_TICKS(1000)); // TODO: first fuck up
+
         // Set to extension
-        arm_direct_set_shoulder(31.0f);
-        arm_direct_set_elbow(156.0f);
-        vTaskDelay(pdMS_TO_TICKS(500));
-        arm_direct_set_gripper(0.0f);
-        vTaskDelay(pdMS_TO_TICKS(500));
+        // arm_direct_set_base(160.0f);
+        // vTaskDelay(pdMS_TO_TICKS(1000));
+        // arm_direct_set_shoulder(31.0f);
+        // arm_direct_set_elbow(156.0f);
+        // vTaskDelay(pdMS_TO_TICKS(500));
+        // arm_direct_set_gripper(0.0f);
+        // vTaskDelay(pdMS_TO_TICKS(500));
 
         // Set arm to neutral position
         arm_direct_set_shoulder(90.0f);
@@ -776,6 +811,8 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(200));
         arm_direct_set_base(150.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
+
+        vTaskDelay(pdMS_TO_TICKS(10000));
 
         /* <---------> START PET 3 <---------> */
 

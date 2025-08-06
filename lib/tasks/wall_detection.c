@@ -34,9 +34,9 @@ noreturn static void wall_detection_task(void *pvParameters) {
         ir_sensor_read(wall_ir);
         ir_sensor_read(left_ir);
         ir_sensor_read(right_ir);
-        uint16_t current_mv_wall = ir_sensor_get_mv(wall_ir);
-        uint16_t current_mv_left = ir_sensor_get_mv(left_ir);
-        uint16_t current_mv_right = ir_sensor_get_mv(right_ir);
+        const uint16_t current_mv_wall = ir_sensor_get_mv(wall_ir);
+        const uint16_t current_mv_left = ir_sensor_get_mv(left_ir);
+        const uint16_t current_mv_right = ir_sensor_get_mv(right_ir);
         
         if (current_mv_wall < wall_detection_threshold_low_mv) {
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_HIGH);
@@ -58,12 +58,12 @@ noreturn static void wall_detection_task(void *pvParameters) {
             xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_LOW);
         }
 
-        if (current_mv_right >= right_detection_threshold_high_mv) {
+        if (current_mv_right > right_detection_threshold_high_mv) {
             xEventGroupSetBits(event_group_handle, RIGHT_IR_STATE_HIGH);
         } else {
             xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_HIGH);
         }
-        if (current_mv_left < left_detection_threshold_high_mv) {
+        if (current_mv_left > left_detection_threshold_high_mv) {
             xEventGroupSetBits(event_group_handle, LEFT_IR_STATE_HIGH);
         } else {
             xEventGroupClearBits(event_group_handle, LEFT_IR_STATE_HIGH);
@@ -117,11 +117,11 @@ void set_lower_threshold_right(const uint16_t threshold_mv) {
 
 void set_upper_threshold_left(const uint16_t threshold_mv) {
     left_detection_threshold_high_mv = threshold_mv;
-    ESP_LOGI(TAG, "Left detection lower threshold set to %d mV", threshold_mv);
+    ESP_LOGI(TAG, "Left detection upper threshold set to %d mV", threshold_mv);
 }
 
 void set_upper_threshold_right(const uint16_t threshold_mv) {
     right_detection_threshold_high_mv = threshold_mv;
-    ESP_LOGI(TAG, "Right detection lower threshold set to %d mV", threshold_mv);
+    ESP_LOGI(TAG, "Right detection upper threshold set to %d mV", threshold_mv);
 }
 
