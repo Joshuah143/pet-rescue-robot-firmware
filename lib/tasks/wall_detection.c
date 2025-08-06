@@ -10,6 +10,8 @@
 #define WALL_IR_STATE_HIGH (1 << 2)
 #define LEFT_IR_STATE_LOW (1 << 3)
 #define RIGHT_IR_STATE_LOW (1 << 4)
+#define LEFT_IR_STATE_HIGH (1 << 5)
+#define RIGHT_IR_STATE_HIGH (1 << 6)
 
 static const char *TAG = "wall_detection";
 static TaskHandle_t wall_detection_task_handle = NULL;
@@ -21,6 +23,8 @@ static EventGroupHandle_t event_group_handle = NULL;
 static uint16_t wall_detection_threshold_low_mv = WALL_DETECTION_THRESHOLD_LOW_MV_DEFAULT;
 static uint16_t left_detection_threshold_low_mv = 300;
 static uint16_t right_detection_threshold_low_mv = 300;
+static uint16_t right_detection_threshold_high_mv = 2900;
+static uint16_t left_detection_threshold_high_mv = 2900;
 
 
 noreturn static void wall_detection_task(void *pvParameters) {
@@ -37,11 +41,9 @@ noreturn static void wall_detection_task(void *pvParameters) {
         if (current_mv_wall < wall_detection_threshold_low_mv) {
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_HIGH);
             xEventGroupSetBits(event_group_handle, WALL_IR_STATE_LOW);
-        } else if (current_mv_wall > WALL_DETECTION_THRESHOLD_HIGH_MV) {
+        } else if (current_mv_wall >= WALL_DETECTION_THRESHOLD_HIGH_MV) {
             xEventGroupClearBits(event_group_handle, WALL_IR_STATE_LOW);
             xEventGroupSetBits(event_group_handle, WALL_IR_STATE_HIGH);
-        } else {
-            xEventGroupClearBits(event_group_handle, WALL_IR_STATE_LOW | WALL_IR_STATE_HIGH);
         }
 
         if (current_mv_left < left_detection_threshold_low_mv) {
@@ -54,6 +56,17 @@ noreturn static void wall_detection_task(void *pvParameters) {
             xEventGroupSetBits(event_group_handle, RIGHT_IR_STATE_LOW);
         } else {
             xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_LOW);
+        }
+
+        if (current_mv_right >= right_detection_threshold_high_mv) {
+            xEventGroupSetBits(event_group_handle, RIGHT_IR_STATE_HIGH);
+        } else {
+            xEventGroupClearBits(event_group_handle, RIGHT_IR_STATE_HIGH);
+        }
+        if (current_mv_left < left_detection_threshold_high_mv) {
+            xEventGroupSetBits(event_group_handle, LEFT_IR_STATE_HIGH);
+        } else {
+            xEventGroupClearBits(event_group_handle, LEFT_IR_STATE_HIGH);
         }
         
         vTaskDelay(pdMS_TO_TICKS(WALL_DETECTION_TASK_DELAY_MS));
@@ -99,6 +112,16 @@ void set_lower_threshold_left(const uint16_t threshold_mv) {
 
 void set_lower_threshold_right(const uint16_t threshold_mv) {
     right_detection_threshold_low_mv = threshold_mv;
+    ESP_LOGI(TAG, "Right detection lower threshold set to %d mV", threshold_mv);
+}
+
+void set_upper_threshold_left(const uint16_t threshold_mv) {
+    left_detection_threshold_high_mv = threshold_mv;
+    ESP_LOGI(TAG, "Left detection lower threshold set to %d mV", threshold_mv);
+}
+
+void set_upper_threshold_right(const uint16_t threshold_mv) {
+    right_detection_threshold_high_mv = threshold_mv;
     ESP_LOGI(TAG, "Right detection lower threshold set to %d mV", threshold_mv);
 }
 

@@ -10,5 +10,7 @@ void wall_detection_task_stop(void);
 void set_lower_threshold_wall(uint16_t threshold_mv);
 void set_lower_threshold_left(uint16_t threshold_mv);
 void set_lower_threshold_right(uint16_t threshold_mv);
+void set_upper_threshold_left(const uint16_t threshold_mv);
+void set_upper_threshold_right(const uint16_t threshold_mv);
 
 #endif /* WALL_DETECTION_H */
