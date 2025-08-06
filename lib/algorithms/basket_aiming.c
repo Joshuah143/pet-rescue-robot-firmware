@@ -43,7 +43,7 @@ esp_err_t basket_aiming(h_bridge_handle_t *d,
     int64_t t0_us = esp_timer_get_time();
     int64_t high_since_us = -1;
 
-    const TickType_t poll_delay = pdMS_TO_TICKS(10);
+    const TickType_t poll_delay = pdMS_TO_TICKS(100);
     while (true) {
         bool high = beacon_is_high();
         int64_t now_us = esp_timer_get_time();

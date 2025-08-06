@@ -27,7 +27,7 @@ static TaskHandle_t rx_task_handle = NULL;
 // Control parameters
 static serial_control_params_t control_params = {.magnitude = 0.0f,
     .direction = 0.0f,
-    .drive_kp = 0.00015f,
+    .drive_kp = 0.00010f,
     .drive_ki = 0.0000f,
     .drive_kd = 0.00025f,
     .base_servo_angle = 90.0f, // Center position
@@ -53,7 +53,7 @@ static serial_control_params_t control_params = {.magnitude = 0.0f,
     .detection_voltage_mv = 2000.0f,
     .game_start_request = false,
     .shooter_on = false,
-    .return_speed = 0.4f,
+    .return_speed = 0.3f,
     .off_line_magnitude = 0.1f};
 
 static SemaphoreHandle_t params_mutex = NULL;

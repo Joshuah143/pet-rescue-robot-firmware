@@ -463,7 +463,7 @@ void app_main(void) {
         .motor_b_fwd_pwm_channel = LEDC_CHANNEL_2,
         .motor_b_rev_pwm_channel = LEDC_CHANNEL_3,
         .ledc_speed_mode = LEDC_HIGH_SPEED_MODE,
-        .motor_pwm_freq = 1000,   // 1 kHz PWM frequency
+        .motor_pwm_freq = 500,   // 1 kHz PWM frequency
         .pwm_rise_time = 0.0000f, // no rise time compensation
         .ledc_timer_number = LEDC_TIMER_0};
 
@@ -505,7 +505,7 @@ void app_main(void) {
         .motors = &drive_motors,
         .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
-        .sample_period_ms = 10,
+        .sample_period_ms = 30,
         .ir1 = left_line_follow_ir, // left
         .ir2 = right_line_follow_ir, // right
         .right_detection_ir = right_detection_ir,
@@ -626,7 +626,7 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_base(0.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
-        arm_direct_set_all(10, 88, 180, 180);
+        arm_direct_set_all(20, 88, 180, 180);
         vTaskDelay(pdMS_TO_TICKS(750));
 
         set_drive_speed(0.4f);
@@ -900,7 +900,7 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f,
             1.0f,
             2000.0f,
-            5.0f); // THIS IS SO CLUTCH
+            2.5f); // THIS IS SO CLUTCH
 
         // Make claw open slightly, move forward more, then close again
         arm_direct_set_gripper(130);
@@ -924,7 +924,7 @@ noreturn void auto_control_task(void *pvParameters) {
                     0.0f,
                     -0.4f,
                     10000,
-                    1000.0f);
+                    10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
@@ -978,10 +978,10 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskSuspend(drive_task);
 
         basket_aiming(&drive_motors,
-                    0.0f,
+                    -0.2f,
                     -0.4f,
                     10000,
-                    1000.0f);
+                    10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
