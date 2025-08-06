@@ -602,69 +602,87 @@ noreturn void auto_control_task(void *pvParameters) {
 
         ESP_LOGI(TAG, "Auto control task started");
 
-        // set_drive_speed(0.5f); // drive to door
+        /* <---------> START PET 1 <---------> */
 
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        //
-        // ESP_LOGE(TAG, "WALL HIT!");
-        //
-        // // Clear game start as debounce
-        //
-        // xEventGroupClearBits(master_event_group, GAME_START_PRESSED);
-        //
-        // vTaskDelay(pdMS_TO_TICKS(1000)); // Wait to pass gate
+        set_drive_speed(0.5f); // drive to door
 
-        // set_drive_speed(0.0f);
-        //
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // arm_direct_set_all(90, 90, 90, 180); // Move arm to door height
-        //
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // arm_direct_set_base(50);
-        //
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // // Sweep for pet 1
-        // sweep_for_pet(
-        //     &left_detection_ir,
-        //     &right_detection_ir,
-        //     0.0f,
-        //     40.0f,
-        //     66.2f,
-        //     160.0f,
-        //     180.0f,
-        //     25.0f,
-        //     129.0f,
-        //     0.0f,
-        //     2.5f,
-        //     1000.0f,
-        //     0.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // // Retract arm to neutral carrying poisition
-        // arm_direct_set_shoulder(90);
-        // arm_direct_set_elbow(50);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(90);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // set_drive_speed(0.6f);
-        //
-        // // Wait for wall IR to go low, again
-        // set_lower_threshold_wall(1700);
-        // xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
-        // xEventGroupWaitBits(master_event_group,
-        //     WALL_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
-        // set_drive_speed(0.0f);
-        //
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        ESP_LOGE(TAG, "WALL HIT!");
+
+        // Clear game start as debounce
+
+        xEventGroupClearBits(master_event_group, GAME_START_PRESSED);
+
+        vTaskDelay(pdMS_TO_TICKS(1000)); // Wait to pass gate
+
+        set_drive_speed(0.0f);
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_all(90, 90, 90, 180); // Move arm to door height
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        arm_direct_set_base(50);
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Sweep for pet 1
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            0.0f,
+            40.0f,
+            66.2f,
+            160.0f,
+            180.0f,
+            25.0f,
+            129.0f,
+            0.0f,
+            2.5f,
+            1000.0f,
+            0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Retract arm to neutral carrying poisition
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        set_drive_speed(0.6f);
+
+        // Wait until ramp then drop off pet
+        vTaskDelay(5000);
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_shoulder(25);
+        arm_direct_set_elbow(130);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Set back to neutral position
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+
+        // Wait for wall IR to go low, again
+        set_lower_threshold_wall(2000);
+        xEventGroupClearBits(master_event_group, WALL_IR_STATE_HIGH | WALL_IR_STATE_LOW);
+        xEventGroupWaitBits(master_event_group,
+            WALL_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+        set_drive_speed(0.0f);
+
         // // Rotate base
         // arm_direct_set_base(165.0f);
         // vTaskDelay(pdMS_TO_TICKS(1000));
@@ -683,268 +701,340 @@ noreturn void auto_control_task(void *pvParameters) {
         // arm_direct_set_shoulder(90.0f);
         // arm_direct_set_elbow(90.0f);
         // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Move base to pet
-        // arm_direct_set_base(180.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Set to extension
-        // arm_direct_set_shoulder(32.0f);
-        // arm_direct_set_elbow(145.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_gripper(0.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // // Set arm to neutral position
-        // arm_direct_set_shoulder(90.0f);
-        // arm_direct_set_elbow(90.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Rotate base
-        // arm_direct_set_base(165.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Intermediate arm value
-        // arm_direct_set_shoulder(33.0f);
-        // arm_direct_set_elbow(100.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Reach out window
-        // arm_direct_set_shoulder(1.0f);
-        // arm_direct_set_elbow(82.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Drop pet our window
-        // arm_direct_set_gripper(180.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //  // Set arm to neutral position
-        // arm_direct_set_shoulder(90.0f);
-        // arm_direct_set_elbow(90.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(90.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // // Continue to next pet
-        // arm_direct_set_shoulder(90);
-        // arm_direct_set_elbow(90);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(180);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_all(180, 116, 115, 180);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // set_drive_speed(0.4f);
-        //
-        // // wait for the pet to trigger left IR
-        // xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW);
-        // set_lower_threshold_left(1200);
-        // xEventGroupWaitBits(
-        //     master_event_group,
-        //     LEFT_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY); // Wait for left IR to go low
-        //
-        // set_drive_speed(0.0f);
-        // shooter_on(&shooter);
-        //
-        // // sweep for pet 3
-        // sweep_for_pet(
-        //     &left_detection_ir,
-        //     &right_detection_ir,
-        //     180.0f,
-        //     160.0f,
-        //     116.0f,
-        //     115.0f,
-        //     180.0f,
-        //     75.0f,
-        //     102.0f,
-        //     0.0f,
-        //     2.5f,
-        //     1200.0f,
-        //     0.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // // launch! (pet 3)
-        // arm_direct_set_shoulder(120);
-        // arm_direct_set_elbow(50);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(90);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_gripper(180.0f); // Open gripper
-        // vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
-        //
-        // // Setup to line follow & sweep
-        // arm_direct_set_base(180);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_all(180, 93, 115, 60);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
-        // set_drive_speed(0.4f);
-        //
-        // // Wait till we see pet 4
-        // set_lower_threshold_right(1500);
-        // xEventGroupWaitBits(
-        //     master_event_group,
-        //     RIGHT_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY); // Wait for left IR to go low
-        //
-        // // stop and sweep
-        // set_drive_speed(0.0f);
-        // sweep_for_pet(
-        //     &left_detection_ir,
-        //     &right_detection_ir,
-        //     160.0f,
-        //     180.0f,
-        //     93.0f,
-        //     115.0f,
-        //     70.0f,
-        //     40.0f,
-        //     93.0f,
-        //     0.0f,
-        //     1.0f,
-        //     1700.0f,
-        //     5.0f); // THIS IS SO CLUTCH
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        //
-        // // TODO: make claw open slightly, move forward more, then close again.
-        // arm_direct_set_gripper(110);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_shoulder(30);
-        // arm_direct_set_elbow(70);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_gripper(0);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
+
+        /* <---------> START PET 2 <---------> */
+
+        // Move base to pet
+        arm_direct_set_base(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Set to extension
+        arm_direct_set_shoulder(32.0f);
+        arm_direct_set_elbow(145.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Rotate base
+        arm_direct_set_base(165.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Intermediate arm value
+        arm_direct_set_shoulder(33.0f);
+        arm_direct_set_elbow(100.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Reach out window
+        arm_direct_set_shoulder(1.0f);
+        arm_direct_set_elbow(82.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Drop pet our window
+        arm_direct_set_gripper(180.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+         // Set arm to neutral position
+        arm_direct_set_shoulder(90.0f);
+        arm_direct_set_elbow(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        /* <---------> START PET 3 <---------> */
+
+        // Continue to next pet
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 116, 115, 180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        set_drive_speed(0.4f);
+
+        // wait for the pet to trigger left IR
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW);
+        set_lower_threshold_left(1500);
+        xEventGroupWaitBits(
+            master_event_group,
+            LEFT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left IR to go low
+
+        set_drive_speed(0.0f);
+        shooter_on(&shooter);
+
+        // sweep for pet 3
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            180.0f,
+            160.0f,
+            116.0f,
+            115.0f,
+            180.0f,
+            75.0f,
+            102.0f,
+            0.0f,
+            2.5f,
+            1200.0f,
+            0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // launch! (pet 3)
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
+        /* <---------> START PET 4 <---------> */
+
+        // Setup to line follow & sweep
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 93, 115, 60);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+        set_drive_speed(0.4f);
+
+        // Wait till we see pet 4
+        set_lower_threshold_right(1500);
+        xEventGroupWaitBits(
+            master_event_group,
+            RIGHT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left IR to go low
+
+        // stop and sweep
+        set_drive_speed(0.0f);
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            160.0f,
+            180.0f,
+            93.0f,
+            115.0f,
+            70.0f,
+            40.0f,
+            93.0f,
+            0.0f,
+            1.0f,
+            1700.0f,
+            5.0f); // THIS IS SO CLUTCH
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // TODO: make claw open slightly, move forward more, then close again.
+        arm_direct_set_gripper(110);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_shoulder(30);
+        arm_direct_set_elbow(70);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(0);
+        vTaskDelay(pdMS_TO_TICKS(1000));
 
         // launch! (pet 4)
-        // arm_direct_set_shoulder(120);
-        // arm_direct_set_elbow(50);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(90);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_gripper(180.0f); // Open gripper
-        // vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
 
-        // arm_direct_set_shoulder(90); // remove this
-        // arm_direct_set_elbow(90); // remove this
-        // vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_shoulder(90); // remove this
+        arm_direct_set_elbow(90); // remove this
+        vTaskDelay(pdMS_TO_TICKS(1000));
 
-        // /* <---------> START PET 5 <---------> */
+        /* <---------> START PET 5 <---------> */
 
-        // // Sweep for pet 5
-        // arm_direct_set_base(180);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_all(180, 38, 180, 180);
+        // Sweep for pet 5
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 38, 180, 180);
 
-        // xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
 
-        // set_drive_speed(0.4f);
+        set_drive_speed(0.4f);
 
-        // xEventGroupWaitBits(
-        //     master_event_group,
-        //     LEFT_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY); // Wait for left or right IR to go 
+        xEventGroupWaitBits(
+            master_event_group,
+            LEFT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left or right IR to go
 
-        // set_drive_speed(0.0f);
+        set_drive_speed(0.0f);
 
-        // sweep_for_pet(
-        //     &left_detection_ir,
-        //     &right_detection_ir,
-        //     180.0f,
-        //     150.0f,
-        //     38.0f,
-        //     180.0f,
-        //     180.0f,
-        //     24.0f,
-        //     128.0f,
-        //     0.0f,
-        //     2.5f,
-        //     1200.0f,
-        //     0.0f);
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            180.0f,
+            150.0f,
+            38.0f,
+            180.0f,
+            180.0f,
+            24.0f,
+            128.0f,
+            0.0f,
+            2.5f,
+            1200.0f,
+            0.0f);
 
-        // // TODO: TARGET THE BASKET AND LAUNCH
+        // TODO: TARGET THE BASKET AND LAUNCH
 
-        // // launch pet 5!
-        // arm_direct_set_shoulder(120);
-        // arm_direct_set_elbow(50);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(90);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_gripper(180.0f); // Open gripper
-        // vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
-        
-        // /* <---------> START PET 6 <---------> */
+        // launch pet 5!
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
 
-        // // move are to other side and sweep for pet 6
-        // arm_direct_set_base(0);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_all(0, 58, 150, 180);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
+        /* <---------> START PET 6 <---------> */
 
-        // xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+        // move are to other side and sweep for pet 6
+        arm_direct_set_base(0);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(0, 58, 150, 180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
 
-        // set_drive_speed(0.4f);
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
 
-        // xEventGroupWaitBits(
-        //     master_event_group,
-        //     RIGHT_IR_STATE_LOW,
-        //     pdTRUE,
-        //     pdFALSE,
-        //     portMAX_DELAY);
+        set_drive_speed(0.4f);
 
-        // set_drive_speed(0.0f);
+        xEventGroupWaitBits(
+            master_event_group,
+            RIGHT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
 
-        // sweep_for_pet(
-        //     &left_detection_ir,
-        //     &right_detection_ir,
-        //     0.0f,
-        //     30.0f,
-        //     58.0f,
-        //     150.0f,
-        //     180.0f,
-        //     24.0f,
-        //     128.0f,
-        //     0.0f,
-        //     2.5f,
-        //     1200.0f,
-        //     0.0f);
+        set_drive_speed(0.0f);
 
-        // // TODO: TARGET THE BASKET AND LAUNCH
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            0.0f,
+            30.0f,
+            58.0f,
+            150.0f,
+            180.0f,
+            24.0f,
+            128.0f,
+            0.0f,
+            2.5f,
+            1200.0f,
+            0.0f);
 
-        // // launch pet 6!
-        // arm_direct_set_shoulder(120);
-        // arm_direct_set_elbow(50);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_base(90);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_gripper(180.0f); // Open gripper
-        // vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+        // stow pet 6 for debris crossing
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
 
         /* <---------> START PET 7 <---------> */
 
         // // stop following
-        // vTaskSuspend(drive_task);
+        vTaskSuspend(drive_task);
 
+        // remove
+        arm_direct_set_shoulder(90);
+        arm_direct_set_elbow(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
 
-        // // Cross debris
-        // set_motor_control(&drive_motors, 0.8f, 0.04f);
-        // vTaskDelay(pdMS_TO_TICKS(2000));
-        // set_motor_control(&drive_motors, 0.0f, 0.0f);
+        // Cross debris
+        set_motor_control(&drive_motors, 0.8f, 0.04f);
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        set_motor_control(&drive_motors, 0.0f, 0.0f);
+
+        // Aim
+        basket_aiming(&drive_motors,
+                    0.0f,
+                    -0.4f,
+                    10000,
+                    10.0f);
+
+        // Launch pet 6
+        arm_direct_set_gripper(180.0f); // Open gripper
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
+        // set arm to sweep for pet 7
+        arm_direct_set_base(180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_all(180, 70, 161, 180);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
+
+        // resume line following for pet 7
+        set_line_state(RIGHT_LINE_STATE);
+        set_drive_speed(0.0f);
+        vTaskResume(drive_task);
+        vTaskDelay(pdMS_TO_TICKS(1000)); // wait to find line
+
+        set_drive_speed(0.4f);
+
+        xEventGroupWaitBits(
+            master_event_group,
+            LEFT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY);
+
+        set_drive_speed(0.0f);
+
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // sweep for pet 7
+        sweep_for_pet(
+            &left_detection_ir,
+            &right_detection_ir,
+            180.0f,
+            150.0f,
+            70.0f,
+            161.0f,
+            180.0f,
+            0.0f,
+            111.0f,
+            0.0f,
+            2.0f,
+            1400.0f,
+            0.0f
+            );
+
+        // stow pet 7
+        arm_direct_set_shoulder(120);
+        arm_direct_set_elbow(50);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        arm_direct_set_base(90);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        vTaskSuspend(drive_task);
+
+        basket_aiming(&drive_motors,
+                    0.0f,
+                    -0.4f,
+                    10000,
+                    10.0f);
+
+        arm_direct_set_gripper(180.0f); // Open gripper
+        set_drive_speed(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
+
 
         // // TODO: TARGET THE BASKET AND LAUNCH
 
-        // // Resume line following with LEFT_LINE state
-        // set_line_state(LEFT_LINE_STATE);
+        // Resume line following with LEFT_LINE state
+
         // vTaskResume(drive_task);
 
-        /* <---------> BEACON DETECTION TESTING <---------> */
-        
-        vTaskSuspend(drive_task);
-        
-        basket_aiming(&drive_motors,
-                    0.0f,
-                    -0.05f,
-                    10000.0f,
-                    10.0f);
-
-        vTaskDelay(pdMS_TO_TICKS(10000));
     }
 }
 

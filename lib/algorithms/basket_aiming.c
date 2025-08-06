@@ -38,11 +38,12 @@ esp_err_t basket_aiming(h_bridge_handle_t *d,
 {
     // Start the motion
     set_motor_control(d, drive_speed, turn_direction);
+    ESP_LOGI(TAG, "Starting basket aiming with speed %.2f and direction %.2f", drive_speed, turn_direction);
 
     int64_t t0_us = esp_timer_get_time();
     int64_t high_since_us = -1;
 
-    const TickType_t poll_delay = pdMS_TO_TICKS(10);  // 5 ms polling
+    const TickType_t poll_delay = pdMS_TO_TICKS(10);
     while (true) {
         bool high = beacon_is_high();
         int64_t now_us = esp_timer_get_time();
