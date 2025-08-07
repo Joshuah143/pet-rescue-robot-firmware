@@ -882,8 +882,8 @@ noreturn void auto_control_task(void *pvParameters) {
             106.0f,
             108.0f,
             0.0f,
-            40.0f,
-            90.0f,
+            40.0f, // ED HERE!
+            80.0f,
             0.0f,
             1.0f,
             2000.0f,
@@ -892,8 +892,8 @@ noreturn void auto_control_task(void *pvParameters) {
         // Make claw open slightly, move forward more, then close again
         arm_direct_set_gripper(130);
         vTaskDelay(pdMS_TO_TICKS(500));
-        arm_direct_set_shoulder(30);
-        arm_direct_set_elbow(100);
+        arm_direct_set_shoulder(40); // ED HERE!
+        arm_direct_set_elbow(90);
         vTaskDelay(pdMS_TO_TICKS(500));
         arm_direct_set_gripper(0);
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -953,8 +953,8 @@ noreturn void auto_control_task(void *pvParameters) {
             58.0f,
             150.0f,
             180.0f,
-            6.0f,
-            103.0f,
+            0.0f,
+            92.0f,
             0.0f,
             2.5f,
             2200.0f,
