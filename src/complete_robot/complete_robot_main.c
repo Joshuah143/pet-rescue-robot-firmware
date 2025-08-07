@@ -505,7 +505,7 @@ void app_main(void) {
         .motors = &drive_motors,
         .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
-        .sample_period_ms = 30,
+        .sample_period_ms = 15,
         .ir1 = left_line_follow_ir, // left
         .ir2 = right_line_follow_ir, // right
         .right_detection_ir = right_detection_ir,
@@ -626,15 +626,15 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_base(0.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
-        arm_direct_set_all(20, 88, 180, 180);
+        arm_direct_set_all(5, 88, 180, 180);
         vTaskDelay(pdMS_TO_TICKS(750));
 
-        set_drive_speed(0.4f);
+        set_drive_speed(0.3f);
         xEventGroupClearBits(master_event_group, GAME_START_PRESSED); // Clear game start as debounce
 
         // Wait for the pet to trigger right IR
         xEventGroupClearBits(master_event_group, RIGHT_IR_STATE_LOW);
-        set_lower_threshold_right(1500);
+        set_lower_threshold_right(2000);
         xEventGroupWaitBits(
             master_event_group,
             RIGHT_IR_STATE_LOW,
@@ -705,12 +705,12 @@ noreturn void auto_control_task(void *pvParameters) {
         // Set arm to scan position
         arm_direct_set_base(165.0f);
         vTaskDelay(pdMS_TO_TICKS(500));
-        set_drive_speed(0.35f); // SLOW AND STEADY
+        set_drive_speed(0.325f); // SLOW AND STEADY
 
         // Sweep for window
         xEventGroupWaitBits(
             master_event_group,
-            LEFT_IR_STATE_HIGH,
+            RIGHT_IR_STATE_HIGH,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY); // Wait for left IR to go low
@@ -747,8 +747,8 @@ noreturn void auto_control_task(void *pvParameters) {
             97.2f,
             164.0f,
             180.0f,
-            41.0f,
-            167.0f,
+            30.0f,
+            128.0f,
             0.0f,
             1.0f,
             800.0f,
@@ -852,11 +852,12 @@ noreturn void auto_control_task(void *pvParameters) {
 
         vTaskSuspend(drive_task);
 
-        basket_aiming(&drive_motors,
-                    0.0f,
-                    -0.4f,
-                    10000,
-                    10.0f);
+        // no basket for shooting pet 3
+        // basket_aiming(&drive_motors,
+        //             0.0f,
+        //             -0.4f,
+        //             10000,
+        //             10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
