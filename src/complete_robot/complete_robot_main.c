@@ -626,7 +626,7 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_base(0.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
-        arm_direct_set_all(5, 88, 180, 180);
+        arm_direct_set_all(5, 80, 172, 180);
         vTaskDelay(pdMS_TO_TICKS(750));
 
         set_drive_speed(0.3f);
@@ -657,7 +657,7 @@ noreturn void auto_control_task(void *pvParameters) {
             130.0f,
             0.0f,
             1.0f,
-            1500.0f,
+            2000.0f,
             0.0f);
 
         ESP_LOGI(TAG, "Sweep for pet 1 complete");
@@ -683,7 +683,7 @@ noreturn void auto_control_task(void *pvParameters) {
         /* <---------> START PET 2 <---------> */
 
         // Set to scan position
-        arm_direct_set_all(165, 97, 164, 180);
+        arm_direct_set_all(165, 86, 171, 180);
         vTaskDelay(pdMS_TO_TICKS(500));
 
         // Sweep for window wall
@@ -719,11 +719,12 @@ noreturn void auto_control_task(void *pvParameters) {
         
         set_drive_speed(0.25f);
 
-        set_lower_threshold_right(1200);
+        set_lower_threshold_right(2000);
+        set_lower_threshold_left(2000);
         // Sweep for pet
         xEventGroupWaitBits(
             master_event_group,
-            RIGHT_IR_STATE_LOW,
+            LEFT_IR_STATE_LOW,
             pdTRUE,
             pdFALSE,
             portMAX_DELAY); // Wait for left IR to go low
@@ -745,7 +746,7 @@ noreturn void auto_control_task(void *pvParameters) {
             128.0f,
             0.0f,
             1.0f,
-            1500.0f,
+            2000.0f,
             0.0f);
 
         vTaskDelay(pdMS_TO_TICKS(1000)); // TODO: first fuck up
@@ -790,8 +791,8 @@ noreturn void auto_control_task(void *pvParameters) {
         /* <---------> START PET 3 <---------> */
 
         // Continue to next pet & set sweep angle
-        arm_direct_set_shoulder(90);
-        arm_direct_set_elbow(90);
+        arm_direct_set_shoulder(110);
+        arm_direct_set_elbow(40);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(180);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -801,7 +802,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         // wait for the pet to trigger left IR
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW);
-        set_lower_threshold_left(1500);
+        set_lower_threshold_left(1700);
         xEventGroupWaitBits(
             master_event_group,
             LEFT_IR_STATE_LOW,
@@ -818,8 +819,8 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             180.0f,
             160.0f,
-            130.0f,
-            70.0f,
+            106.0f,
+            108.0f,
             180.0f,
             70.0f,
             110.0f,
@@ -878,15 +879,15 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             160.0f,
             180.0f,
-            130.0f,
-            70.0f,
+            106.0f,
+            108.0f,
             0.0f,
             40.0f,
             90.0f,
             0.0f,
             1.0f,
             2000.0f,
-            2.5f);
+            5.0f);
 
         // Make claw open slightly, move forward more, then close again
         arm_direct_set_gripper(130);
@@ -925,9 +926,9 @@ noreturn void auto_control_task(void *pvParameters) {
         // Sweep for pet 5
         arm_direct_set_base(180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_all(175, 58, 150, 180);
+        arm_direct_set_all(180, 58, 150, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        set_drive_speed(0.3f);
+        set_drive_speed(0.28f);
 
         set_lower_threshold_left(2000);
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
@@ -944,7 +945,7 @@ noreturn void auto_control_task(void *pvParameters) {
             &left_detection_ir,
             &right_detection_ir,
             180.0f,
-            150.0f,
+            147.0f,
             58.0f,
             150.0f,
             180.0f,
@@ -952,7 +953,7 @@ noreturn void auto_control_task(void *pvParameters) {
             128.0f,
             0.0f,
             2.5f,
-            1200.0f,
+            2200.0f,
             0.0f);
 
          // launch! (pet 5)
@@ -1011,7 +1012,7 @@ noreturn void auto_control_task(void *pvParameters) {
             128.0f,
             0.0f,
             2.5f,
-            1200.0f,
+            1500.0f,
             0.0f);
 
         // stow pet 6 for debris crossing
@@ -1026,7 +1027,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         // Cross debris
         set_motor_control(&drive_motors, 0.8f, 0.04f);
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        vTaskDelay(pdMS_TO_TICKS(1600)); // maybe just do 1500???
         set_motor_control(&drive_motors, 0.0f, 0.0f);
 
         // Aim
@@ -1098,7 +1099,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     0.0f, // MIGHT WANT TO BACKUP WHILE WE AIM HERE
-                    -0.25f,
+                    -0.3f,
                     10000,
                     10.0f);
 
