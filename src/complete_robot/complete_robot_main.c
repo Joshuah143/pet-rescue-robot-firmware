@@ -13,7 +13,7 @@
 #include "cJSON.h"
 #include "cont_servos.h"
 #include "drive_system.h"
-#include "encoder.h"
+// #include "encoder.h"
 #include "h_bridge.h"
 #include "irs.h"
 #include "mg90s_servos.h"
@@ -463,7 +463,7 @@ void app_main(void) {
         .motor_b_fwd_pwm_channel = LEDC_CHANNEL_2,
         .motor_b_rev_pwm_channel = LEDC_CHANNEL_3,
         .ledc_speed_mode = LEDC_HIGH_SPEED_MODE,
-        .motor_pwm_freq = 500,   // 1 kHz PWM frequency
+        .motor_pwm_freq = 500,
         .pwm_rise_time = 0.0000f, // no rise time compensation
         .ledc_timer_number = LEDC_TIMER_0};
 
@@ -657,7 +657,7 @@ noreturn void auto_control_task(void *pvParameters) {
             130.0f,
             0.0f,
             1.0f,
-            1000.0f,
+            1500.0f,
             0.0f);
 
         ESP_LOGI(TAG, "Sweep for pet 1 complete");
@@ -719,7 +719,7 @@ noreturn void auto_control_task(void *pvParameters) {
         
         set_drive_speed(0.25f);
 
-        set_lower_threshold_right(800);
+        set_lower_threshold_right(1200);
         // Sweep for pet
         xEventGroupWaitBits(
             master_event_group,
@@ -745,7 +745,7 @@ noreturn void auto_control_task(void *pvParameters) {
             128.0f,
             0.0f,
             1.0f,
-            1000.0f,
+            1500.0f,
             0.0f);
 
         vTaskDelay(pdMS_TO_TICKS(1000)); // TODO: first fuck up
@@ -925,7 +925,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // Sweep for pet 5
         arm_direct_set_base(180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_all(180, 58, 150, 180);
+        arm_direct_set_all(175, 58, 150, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
         set_drive_speed(0.3f);
 
@@ -945,8 +945,8 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             180.0f,
             150.0f,
-            38.0f,
-            180.0f,
+            58.0f,
+            150.0f,
             180.0f,
             24.0f,
             128.0f,
@@ -1050,7 +1050,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // set arm to sweep for pet 7
         arm_direct_set_base(180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_all(180, 70, 161, 180);
+        arm_direct_set_all(175, 70, 161, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
@@ -1058,7 +1058,9 @@ noreturn void auto_control_task(void *pvParameters) {
         // stop line following
         vTaskSuspend(drive_task);
 
-        set_motor_control(&drive_motors, -0.3, 0); // DRIVE BACKWARDS AND SWEEP
+        set_motor_control(&drive_motors, -0.3f, 0.0f); // DRIVE BACKWARDS AND SWEEP
+
+        set_lower_threshold_left(2500); // giga sensitive
 
         xEventGroupWaitBits(
             master_event_group,
@@ -1094,8 +1096,6 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
-        vTaskSuspend(drive_task);
-
         basket_aiming(&drive_motors,
                     0.0f, // MIGHT WANT TO BACKUP WHILE WE AIM HERE
                     -0.25f,
@@ -1104,7 +1104,9 @@ noreturn void auto_control_task(void *pvParameters) {
 
         arm_direct_set_gripper(180.0f); // Open gripper
         set_drive_speed(0.0f);
-        vTaskDelay(pdMS_TO_TICKS(10000)); // Wait to launch AND BIG ASS DELAY BECAUSE FINAL PET!!!!!
+        vTaskDelay(pdMS_TO_TICKS(100000)); // Wait to launch AND BIG ASS DELAY BECAUSE FINAL PET!!!!!
+
+        // vTaskResume(drive_task); DO NOT RESUME SINCE WE ARE DONE
     }
 }
 
