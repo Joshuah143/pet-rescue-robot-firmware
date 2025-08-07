@@ -505,7 +505,7 @@ void app_main(void) {
         .motors = &drive_motors,
         .magnitude = &drive_magnitude,
         .motor_enable = &motor_enable,
-        .sample_period_ms = 15,
+        .sample_period_ms = 10,
         .ir1 = left_line_follow_ir, // left
         .ir2 = right_line_follow_ir, // right
         .right_detection_ir = right_detection_ir,
@@ -634,7 +634,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         // Wait for the pet to trigger right IR
         xEventGroupClearBits(master_event_group, RIGHT_IR_STATE_LOW);
-        set_lower_threshold_right(2000);
+        set_lower_threshold_right(2500);
         xEventGroupWaitBits(
             master_event_group,
             RIGHT_IR_STATE_LOW,
@@ -657,7 +657,7 @@ noreturn void auto_control_task(void *pvParameters) {
             130.0f,
             0.0f,
             1.0f,
-            1000.0f,
+            2000.0f,
             0.0f);
 
         ESP_LOGI(TAG, "Sweep for pet 1 complete");
