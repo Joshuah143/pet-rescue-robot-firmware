@@ -818,8 +818,8 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             180.0f,
             160.0f,
-            116.0f,
-            115.0f,
+            130.0f,
+            70.0f,
             180.0f,
             70.0f,
             110.0f,
@@ -830,7 +830,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         // launch! (pet 3)
         arm_direct_set_shoulder(110); // launch angle NOTE: tuned by Jack
-        arm_direct_set_elbow(20);
+        arm_direct_set_elbow(40);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -878,8 +878,8 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             160.0f,
             180.0f,
-            93.0f,
-            115.0f,
+            130.0f,
+            70.0f,
             0.0f,
             40.0f,
             90.0f,
@@ -899,7 +899,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         // launch! (pet 4)
         arm_direct_set_shoulder(110); // Launch angle
-        arm_direct_set_elbow(20);
+        arm_direct_set_elbow(40);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -957,7 +957,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
          // launch! (pet 5)
         arm_direct_set_shoulder(110); // launch angle
-        arm_direct_set_elbow(20);
+        arm_direct_set_elbow(40);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -1015,7 +1015,7 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f);
 
         // stow pet 6 for debris crossing
-        arm_direct_set_shoulder(130);
+        arm_direct_set_shoulder(110);
         arm_direct_set_elbow(40);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
@@ -1091,7 +1091,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         // stow pet 7
         arm_direct_set_shoulder(110); // Launch angle
-        arm_direct_set_elbow(20);
+        arm_direct_set_elbow(40);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
