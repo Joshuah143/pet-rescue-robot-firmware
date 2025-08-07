@@ -896,6 +896,10 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_elbow(100);
         vTaskDelay(pdMS_TO_TICKS(500));
         arm_direct_set_gripper(0);
+        vTaskDelay(pdMS_TO_TICKS(100));
+        arm_direct_set_gripper(180);
+        vTaskDelay(pdMS_TO_TICKS(100));
+        arm_direct_set_gripper(0);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         // launch! (pet 4)
@@ -949,8 +953,8 @@ noreturn void auto_control_task(void *pvParameters) {
             58.0f,
             150.0f,
             180.0f,
-            24.0f,
-            128.0f,
+            6.0f,
+            103.0f,
             0.0f,
             2.5f,
             2200.0f,
@@ -987,6 +991,8 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_all(0, 58, 150, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
+        set_lower_threshold_right(500);
+
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
 
         set_drive_speed(0.4f);
@@ -1012,7 +1018,7 @@ noreturn void auto_control_task(void *pvParameters) {
             128.0f,
             0.0f,
             2.5f,
-            1500.0f,
+            700.0f,
             0.0f);
 
         // stow pet 6 for debris crossing
@@ -1059,7 +1065,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // stop line following
         vTaskSuspend(drive_task);
 
-        set_motor_control(&drive_motors, -0.3f, 0.0f); // DRIVE BACKWARDS AND SWEEP
+        set_motor_control(&drive_motors, -0.3f, -0.1f); // DRIVE BACKWARDS AND SWEEP
 
         set_lower_threshold_left(2500); // giga sensitive
 
@@ -1080,11 +1086,11 @@ noreturn void auto_control_task(void *pvParameters) {
             &right_detection_ir,
             180.0f,
             150.0f,
-            70.0f,
-            161.0f,
+            58.0f,
+            137.0f,
             180.0f,
             0.0f,
-            111.0f,
+            92.0f,
             0.0f,
             2.0f,
             1400.0f,
@@ -1098,10 +1104,10 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         basket_aiming(&drive_motors,
-                    0.0f, // MIGHT WANT TO BACKUP WHILE WE AIM HERE
-                    -0.3f,
-                    10000,
-                    10.0f);
+            -0.15f,
+            -0.3f,
+            10000,
+            10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         set_drive_speed(0.0f);

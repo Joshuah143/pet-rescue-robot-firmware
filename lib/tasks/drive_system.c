@@ -9,7 +9,7 @@
 #include "sweep.h"
 
 const float SETPOINT = 0.0f;
-const float MID = 1500;
+const float MID = 900;
 
 
 static const char *TAG = "drive_system";
