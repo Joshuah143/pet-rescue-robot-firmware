@@ -703,7 +703,7 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         // Set arm to scan position
-        arm_direct_set_base(165.0f);
+        arm_direct_set_base(180.0f);
         vTaskDelay(pdMS_TO_TICKS(500));
         set_drive_speed(0.3f); // SLOW AND STEADY
 
@@ -716,29 +716,23 @@ noreturn void auto_control_task(void *pvParameters) {
             portMAX_DELAY); // Wait for left IR to go low
         set_drive_speed(0.0f);
         vTaskDelay(pdMS_TO_TICKS(1000));
+        
+        set_drive_speed(0.25f);
 
-        // // Rotate base
-        // arm_direct_set_base(165.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Intermediate arm value
-        // arm_direct_set_shoulder(33.0f);
-        // arm_direct_set_elbow(100.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Reach out window
-        // arm_direct_set_shoulder(1.0f);
-        // arm_direct_set_elbow(82.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Drop pet our window
-        // arm_direct_set_gripper(180.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // // Set arm to neutral position
-        // arm_direct_set_shoulder(90.0f);
-        // arm_direct_set_elbow(90.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
+        set_lower_threshold_right(800);
+        // Sweep for pet
+        xEventGroupWaitBits(
+            master_event_group,
+            RIGHT_IR_STATE_LOW,
+            pdTRUE,
+            pdFALSE,
+            portMAX_DELAY); // Wait for left IR to go low
+        set_drive_speed(0.0f);
+        vTaskDelay(pdMS_TO_TICKS(1000));
 
         // SWEEP PET 2
 
-        // TODO: adjust these ang;les
+        // TODO: adjust these angles
         sweep_for_pet(
             &left_detection_ir,
             &right_detection_ir,
@@ -751,19 +745,10 @@ noreturn void auto_control_task(void *pvParameters) {
             128.0f,
             0.0f,
             1.0f,
-            800.0f,
+            1000.0f,
             0.0f);
 
         vTaskDelay(pdMS_TO_TICKS(1000)); // TODO: first fuck up
-
-        // Set to extension
-        // arm_direct_set_base(160.0f);
-        // vTaskDelay(pdMS_TO_TICKS(1000));
-        // arm_direct_set_shoulder(31.0f);
-        // arm_direct_set_elbow(156.0f);
-        // vTaskDelay(pdMS_TO_TICKS(500));
-        // arm_direct_set_gripper(0.0f);
-        // vTaskDelay(pdMS_TO_TICKS(500));
 
         // Set arm to neutral position
         arm_direct_set_shoulder(90.0f);
@@ -855,7 +840,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // NOTE: might not need this for pet 2 ONLY
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.2f,
+                    -0.25f,
                     10000,
                     10.0f);
 
@@ -923,7 +908,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.2f,
+                    -0.25f,
                     10000,
                     10.0f);
 
@@ -940,7 +925,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // Sweep for pet 5
         arm_direct_set_base(180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_all(180, 40, 160, 180);
+        arm_direct_set_all(180, 58, 150, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
         set_drive_speed(0.3f);
 
@@ -980,8 +965,8 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskSuspend(drive_task);
 
         basket_aiming(&drive_motors,
-                    -0.2f, // Move backwards slightly to avoid rubble
-                    -0.2f,
+                    -0.15f, // Move backwards slightly to avoid rubble
+                    -0.15f,
                     10000,
                     10.0f);
 
@@ -1047,7 +1032,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // Aim
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.2f,
+                    -0.25f,
                     10000,
                     10.0f);
 
@@ -1072,8 +1057,8 @@ noreturn void auto_control_task(void *pvParameters) {
         
         // stop line following
         vTaskSuspend(drive_task);
-        
-        set_drive_speed(-0.3f); // DRIVE BACKWARDS AND SWEEP
+
+        set_motor_control(&drive_motors, -0.3, 0); // DRIVE BACKWARDS AND SWEEP
 
         xEventGroupWaitBits(
             master_event_group,
@@ -1082,7 +1067,7 @@ noreturn void auto_control_task(void *pvParameters) {
             pdFALSE,
             portMAX_DELAY);
 
-        set_drive_speed(0.0f);
+        set_motor_control(&drive_motors, 0, 0);
 
         vTaskDelay(pdMS_TO_TICKS(1000));
 
@@ -1113,7 +1098,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     0.0f, // MIGHT WANT TO BACKUP WHILE WE AIM HERE
-                    -0.2f,
+                    -0.25f,
                     10000,
                     10.0f);
 
