@@ -844,26 +844,26 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f);
 
         // launch! (pet 3)
-        arm_direct_set_shoulder(130); // launch angle TODO: tune
-        arm_direct_set_elbow(40);
+        arm_direct_set_shoulder(110); // launch angle NOTE: tuned by Jack
+        arm_direct_set_elbow(20);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         vTaskSuspend(drive_task);
 
-        // no basket for shooting pet 3
-        // basket_aiming(&drive_motors,
-        //             0.0f,
-        //             -0.4f,
-        //             10000,
-        //             10.0f);
+        // NOTE: might not need this for pet 2 ONLY
+        basket_aiming(&drive_motors,
+                    0.0f,
+                    -0.3f,
+                    10000,
+                    10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
 
-        // Reume line following with LEFT_LINE state
-        set_line_state(LEFT_LINE_STATE);
+        // Resume line following with left of the line
+        set_line_state(RIGHT_LINE_STATE); // Our logic is inverted here: right_on_line state = left of the line
         vTaskResume(drive_task);
         vTaskDelay(pdMS_TO_TICKS(1000));
 
@@ -901,7 +901,7 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f,
             1.0f,
             2000.0f,
-            2.5f); // THIS IS SO CLUTCH
+            2.5f);
 
         // Make claw open slightly, move forward more, then close again
         arm_direct_set_gripper(130);
@@ -913,8 +913,8 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         // launch! (pet 4)
-        arm_direct_set_shoulder(130); // launch angle TODO: tune
-        arm_direct_set_elbow(40);
+        arm_direct_set_shoulder(110); // Launch angle
+        arm_direct_set_elbow(20);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -923,17 +923,17 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.4f,
+                    -0.3f,
                     10000,
                     10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
 
-        // Reume line following with LEFT_LINE state
-        set_line_state(LEFT_LINE_STATE);
+        // Reume line following left of the line
+        set_line_state(RIGHT_LINE_STATE); // Our logic is inverted here: right_on_line state = left of the line
         vTaskResume(drive_task);
-        vTaskDelay(pdMS_TO_TICKS(1000)); // Wait to find line
+        vTaskDelay(pdMS_TO_TICKS(3000)); // Wait to find line
 
         /* <---------> START PET 5 <---------> */
 
@@ -970,8 +970,8 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f);
 
          // launch! (pet 5)
-        arm_direct_set_shoulder(130); // launch angle TODO: tune
-        arm_direct_set_elbow(40);
+        arm_direct_set_shoulder(110); // launch angle
+        arm_direct_set_elbow(20);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -979,16 +979,16 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskSuspend(drive_task);
 
         basket_aiming(&drive_motors,
-                    -0.2f,
-                    -0.4f,
+                    -0.2f, // Move backwards slightly to avoid rubble
+                    -0.3f,
                     10000,
                     10.0f);
 
         arm_direct_set_gripper(180.0f); // Open gripper
         vTaskDelay(pdMS_TO_TICKS(2500)); // Wait to launch
 
-        // Reume line following with LEFT_LINE state
-        set_line_state(LEFT_LINE_STATE);
+        // Reume line following left of the line
+        set_line_state(RIGHT_LINE_STATE); // Our logic is inverted here: right_on_line state = left of the line
         vTaskResume(drive_task);
         vTaskDelay(pdMS_TO_TICKS(3000)); // Wait to find line TODO: tune for each pet
 
@@ -1046,7 +1046,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // Aim
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.4f,
+                    -0.3f,
                     10000,
                     10.0f);
 
@@ -1056,8 +1056,8 @@ noreturn void auto_control_task(void *pvParameters) {
 
         /* <---------> START PET 7 <---------> */
 
-         // Reume line following with LEFT_LINE state
-        set_line_state(LEFT_LINE_STATE);
+        // Reume line following left of the line
+        set_line_state(RIGHT_LINE_STATE); // Our logic is inverted here: right_on_line state = left of the line
         vTaskResume(drive_task);
         vTaskDelay(pdMS_TO_TICKS(3000)); // Wait to find line TODO: tune for each pet
 
@@ -1096,12 +1096,11 @@ noreturn void auto_control_task(void *pvParameters) {
             0.0f,
             2.0f,
             1400.0f,
-            0.0f
-            );
+            0.0f);
 
         // stow pet 7
-        arm_direct_set_shoulder(120);
-        arm_direct_set_elbow(50);
+        arm_direct_set_shoulder(110); // Launch angle
+        arm_direct_set_elbow(20);
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_base(90);
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -1109,8 +1108,8 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskSuspend(drive_task);
 
         basket_aiming(&drive_motors,
-                    0.0f,
-                    -0.4f,
+                    0.0f, // MIGHT WANT TO BACKUP WHILE WE AIM HERE
+                    -0.3f,
                     10000,
                     10.0f);
 
