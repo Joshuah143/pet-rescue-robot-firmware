@@ -657,7 +657,7 @@ noreturn void auto_control_task(void *pvParameters) {
             130.0f,
             0.0f,
             1.0f,
-            2000.0f,
+            1000.0f,
             0.0f);
 
         ESP_LOGI(TAG, "Sweep for pet 1 complete");
@@ -705,7 +705,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // Set arm to scan position
         arm_direct_set_base(165.0f);
         vTaskDelay(pdMS_TO_TICKS(500));
-        set_drive_speed(0.325f); // SLOW AND STEADY
+        set_drive_speed(0.3f); // SLOW AND STEADY
 
         // Sweep for window
         xEventGroupWaitBits(
@@ -743,9 +743,9 @@ noreturn void auto_control_task(void *pvParameters) {
             &left_detection_ir,
             &right_detection_ir,
             180.0f,
-            160.0f,
-            97.2f,
-            164.0f,
+            145.0f,
+            73.0f,
+            158.0f,
             180.0f,
             30.0f,
             128.0f,
@@ -812,7 +812,7 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         arm_direct_set_all(180, 116, 115, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        set_drive_speed(0.4f);
+        set_drive_speed(0.3f);
 
         // wait for the pet to trigger left IR
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW);
@@ -855,7 +855,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // NOTE: might not need this for pet 2 ONLY
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.3f,
+                    -0.2f,
                     10000,
                     10.0f);
 
@@ -875,7 +875,7 @@ noreturn void auto_control_task(void *pvParameters) {
         arm_direct_set_all(180, 93, 115, 60);
         vTaskDelay(pdMS_TO_TICKS(1000));
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
-        set_drive_speed(0.4f);
+        set_drive_speed(0.3f);
 
         // Wait till we see pet 4
         set_lower_threshold_right(2000);
@@ -895,7 +895,7 @@ noreturn void auto_control_task(void *pvParameters) {
             180.0f,
             93.0f,
             115.0f,
-            70.0f,
+            0.0f,
             40.0f,
             90.0f,
             0.0f,
@@ -923,7 +923,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.3f,
+                    -0.2f,
                     10000,
                     10.0f);
 
@@ -940,10 +940,11 @@ noreturn void auto_control_task(void *pvParameters) {
         // Sweep for pet 5
         arm_direct_set_base(180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        arm_direct_set_all(180, 40, 170, 180);
+        arm_direct_set_all(180, 40, 160, 180);
         vTaskDelay(pdMS_TO_TICKS(1000));
-        set_drive_speed(0.4f);
+        set_drive_speed(0.3f);
 
+        set_lower_threshold_left(2000);
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
         xEventGroupWaitBits(
             master_event_group,
@@ -980,7 +981,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     -0.2f, // Move backwards slightly to avoid rubble
-                    -0.3f,
+                    -0.2f,
                     10000,
                     10.0f);
 
@@ -1046,7 +1047,7 @@ noreturn void auto_control_task(void *pvParameters) {
         // Aim
         basket_aiming(&drive_motors,
                     0.0f,
-                    -0.3f,
+                    -0.2f,
                     10000,
                     10.0f);
 
@@ -1068,8 +1069,11 @@ noreturn void auto_control_task(void *pvParameters) {
         vTaskDelay(pdMS_TO_TICKS(1000));
 
         xEventGroupClearBits(master_event_group, LEFT_IR_STATE_LOW | RIGHT_IR_STATE_LOW);
-
-        set_drive_speed(0.4f);
+        
+        // stop line following
+        vTaskSuspend(drive_task);
+        
+        set_drive_speed(-0.3f); // DRIVE BACKWARDS AND SWEEP
 
         xEventGroupWaitBits(
             master_event_group,
@@ -1109,7 +1113,7 @@ noreturn void auto_control_task(void *pvParameters) {
 
         basket_aiming(&drive_motors,
                     0.0f, // MIGHT WANT TO BACKUP WHILE WE AIM HERE
-                    -0.3f,
+                    -0.2f,
                     10000,
                     10.0f);
 
